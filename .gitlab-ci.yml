@@ -63,7 +63,5 @@ deploy-production:
     name: production
   only:
     - production
-  tags:
-    - hetzner1
   script: *script
   when: manual
