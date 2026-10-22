@@ -1,5 +1,5 @@
 .env
-vendor
+site/vendor
 node_modules
 .git
 certs

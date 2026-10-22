@@ -24,10 +24,14 @@ EXPOSE 80
 # Install the relevant packages
 RUN apt-get update \
     && apt-get dist-upgrade -y \
-    && apt-get install vim apache2 curl libapache2-mod-php8.5 git unzip cron composer \
+    && apt-get install vim apache2 curl libapache2-mod-php8.5 git unzip cron \
     php8.5-cli php8.5-xml php8.5-mbstring php8.5-curl php8.5-bcmath php8.5-yaml \
     php8.5-zip php8.5-pgsql -y
 
+# install latest composer
+RUN curl -sS https://getcomposer.org/installer | php \
+  && mv composer.phar /usr/bin/composer \
+  && chmod +x /usr/bin/composer
 
 # Enable the php mod we just installed
 RUN a2enmod php8.5 && a2enmod rewrite
