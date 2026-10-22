@@ -1,10 +1,18 @@
 FROM debian:12
 
-
 ENV DEBIAN_FRONTEND=noninteract
 
+# Upgrade and install packages needed for ondrej PPA
+RUN apt-get update && apt-get dist-upgrade -y \
+    && apt-get install -y apt-transport-https ca-certificates curl git gpg
 
-RUN apt-get update && apt-get dist-upgrade -y
+# Add the repository for later versions of PHP.
+RUN curl -fsSL https://packages.sury.org/php/apt.gpg \
+  | gpg --dearmor -o /usr/share/keyrings/sury-php.gpg \
+  && echo "deb [arch=amd64 signed-by=/usr/share/keyrings/sury-php.gpg] https://packages.sury.org/php/ bookworm main" \
+  > /etc/apt/sources.list.d/php.list
+
+# add non-root user
 RUN adduser admin
 
 
@@ -12,14 +20,17 @@ RUN adduser admin
 EXPOSE 80
 
 
+
 # Install the relevant packages
-RUN apt-get update && apt-get install vim apache2 curl libapache2-mod-php8.2 git unzip cron composer \
-    php8.2-cli php8.2-xml php8.2-mbstring php8.2-curl php8.2-bcmath php8.2-yaml \
-    php8.2-zip php8.2-pgsql -y
+RUN apt-get update \
+    && apt-get dist-upgrade -y \
+    && apt-get install vim apache2 curl libapache2-mod-php8.5 git unzip cron composer \
+    php8.5-cli php8.5-xml php8.5-mbstring php8.5-curl php8.5-bcmath php8.5-yaml \
+    php8.5-zip php8.5-pgsql -y
 
 
 # Enable the php mod we just installed
-RUN a2enmod php8.2 && a2enmod rewrite
+RUN a2enmod php8.5 && a2enmod rewrite
 
 
 
@@ -38,9 +49,9 @@ ENV APACHE_PID_FILE /var/run/apache2/apache2.pid
 # Also bump up limits like the maximum
 # upload size and memory limits, as we want to allow admins to upload massive hoard files and download large
 # generated PDFs.
-RUN sed -i 's;display_errors = .*;display_errors = On;' /etc/php/8.2/apache2/php.ini && \
-    sed -i 's;post_max_size = .*;post_max_size = 100M;' /etc/php/8.2/apache2/php.ini && \
-    sed -i 's;upload_max_filesize = .*;upload_max_filesize = 100M;' /etc/php/8.2/apache2/php.ini
+RUN sed -i 's;display_errors = .*;display_errors = On;' /etc/php/8.5/apache2/php.ini && \
+    sed -i 's;post_max_size = .*;post_max_size = 100M;' /etc/php/8.5/apache2/php.ini && \
+    sed -i 's;upload_max_filesize = .*;upload_max_filesize = 100M;' /etc/php/8.5/apache2/php.ini
 
 
 # Add the site's code to the container.

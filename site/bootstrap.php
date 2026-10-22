@@ -1,5 +1,7 @@
 <?php
 
+use Programster\Autoloader\Autoloader;
+
 require_once(__DIR__ . '/vendor/autoload.php');
 
 
@@ -45,7 +47,7 @@ else
 
 displayErrorDetails:
 
-$autoloader = new \iRAP\Autoloader\Autoloader([
+$autoloader = new Autoloader([
     __DIR__,
     __DIR__ . "/controllers",
     __DIR__ . "/database/seeder",
