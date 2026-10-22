@@ -2,7 +2,7 @@
     "require": {
         "ext-yaml": "*",
         "guzzlehttp/guzzle": "^7.4",
-        "irap/autoloader": "1.*",
+        "programster/autoloader": "1.*",
         "programster/core-libs": "^2.3",
         "programster/http-codes": "^2.0",
         "programster/pgsql-migrations": "^1.1",
@@ -15,7 +15,7 @@
     "config": {
         "sort-packages": true,
         "platform" : {
-            "php": "8.2.0",
+            "php": "8.5.0",
             "ext-simplexml": "1",
             "ext-mbstring": "1",
             "ext-dom": "1",

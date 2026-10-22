@@ -40,7 +40,7 @@ build:
     - cd ${CI_PROJECT_DIR}
     - echo "${DOCKER_REGISTRY_USER} -p ${DOCKER_REGISTRY_PASSWORD} ${DOCKER_REGISTRY_HOST}:5000"
     - echo ${DOCKER_REGISTRY_PASSWORD} | docker login --username ${DOCKER_REGISTRY_USER} --password-stdin ${DOCKER_REGISTRY_HOST}:5000
-    - docker build -f Dockerfile -t ${DOCKER_REGISTRY_HOST}:5000/${DOCKER_IMAGE_NAME}:${CI_COMMIT_BRANCH} .
+    - docker build --no-cache --pull -f Dockerfile -t ${DOCKER_REGISTRY_HOST}:5000/${DOCKER_IMAGE_NAME}:${CI_COMMIT_BRANCH} .
     - docker push ${DOCKER_REGISTRY_HOST}:5000/${DOCKER_IMAGE_NAME}:${CI_COMMIT_BRANCH}
 
 
@@ -63,7 +63,5 @@ deploy-production:
     name: production
   only:
     - production
-  tags:
-    - hetzner1
   script: *script
   when: manual
