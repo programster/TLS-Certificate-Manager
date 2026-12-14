@@ -33,9 +33,9 @@ jobs:
     image:
         runs-on: ubuntu-24.04
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@v7
 
-            - uses: docker/setup-buildx-action@v3
+            - uses: docker/setup-buildx-action@v4
 
             # The build cache is kept in GitHub's cache, and only reused within the same day (PIPELINE_CACHE_PERIOD is
             # the day's number), so each day's first build reinstalls everything, with the latest security updates.
