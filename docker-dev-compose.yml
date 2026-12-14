@@ -7,7 +7,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: ${DOCKER_IMAGE_NAME}
+    image: tls-certificate-manager:dev
     container_name: tls-certificate-manager
     restart: always
     depends_on:

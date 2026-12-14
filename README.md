@@ -8,6 +8,7 @@
 - [The API](#the-api)
 - [Upgrading from the old version](#upgrading-from-the-old-version)
 - [Development](#development)
+- [Releasing](#releasing)
 - [Licence](#licence)
 
 ## What it's for
@@ -21,6 +22,9 @@ services fetch them, e.g. with the [PHP SDK](https://github.com/programster/pack
 The web interface shows every certificate bundle, when each expires and whether anything about it looks wrong, and
 lets administrators manage the bundles, the auth tokens and which bundles each token can use.
 
+It's published as a Docker image, [`programster/tls-certificate-manager`](https://hub.docker.com/r/programster/tls-certificate-manager),
+with a tag for each version.
+
 ## Requirements
 
 - Docker, with Docker Compose.
@@ -29,8 +33,9 @@ lets administrators manage the bundles, the auth tokens and which bundles each t
 
 ## Installing
 
-1. Copy `.env.example` to `.env`, beside `docker-compose.yml`, and fill it in. Keep it private, as it holds the
-   database's password:
+1. Copy `docker-compose.yml` and `.env.example` from this repository into a folder of their own, and set the
+   version you want in `docker-compose.yml`'s image. Copy `.env.example` to `.env`, and fill it in. Keep it private,
+   as it holds the database's password:
 
    ```bash
    cp .env.example .env
@@ -51,7 +56,7 @@ lets administrators manage the bundles, the auth tokens and which bundles each t
    Put that in `ADMIN_AUTH_TOKEN_ID`. Then have the image make its secret:
 
    ```bash
-   docker run --rm tls-cert-manager php scripts/hash-admin-token.php
+   docker run --rm programster/tls-certificate-manager:3.0.0-alpha1 php scripts/hash-admin-token.php
    ```
 
    Keep the secret it prints somewhere safe (e.g. a password manager), and put the `ADMIN_AUTH_TOKEN_HASH` it prints
@@ -72,7 +77,8 @@ lets administrators manage the bundles, the auth tokens and which bundles each t
    docker exec --interactive --tty tls-certificate-manager php /var/www/site/scripts/create-admin.php
    ```
 
-The GitLab pipeline (`.gitlab-ci.yml`) builds the image and deploys it to the staging and production servers.
+To upgrade, change the image's version in `docker-compose.yml`, read the new version's upgrade notes, and run
+`docker compose pull && docker compose up --detach`.
 
 ## The web interface
 
@@ -272,6 +278,21 @@ Check the code with PHPStan, at its highest level:
 cd site
 vendor/bin/phpstan analyse
 ```
+
+## Releasing
+
+The GitHub workflow (`.github/workflows/image.yml`) builds the image on every push and pull request, and checks it:
+PHPStan, nothing sensitive in it (`testing/check-image.sh`), and no known high or critical vulnerability with a fix
+available (Trivy). For a version tag, it then publishes the image to Docker Hub as that version. Stable versions are
+also published as `latest`, and pre-releases (e.g. `3.0.0-alpha1`) never are. A version that's already published is
+never replaced.
+
+```bash
+git tag 3.0.0 && git push origin 3.0.0
+```
+
+It needs the repository's `DOCKERHUB_USERNAME` variable and `DOCKERHUB_TOKEN` secret (a Docker Hub access token that
+can read and write the image), in Settings > Secrets and variables > Actions.
 
 ## Licence
 

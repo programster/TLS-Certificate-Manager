@@ -1,8 +1,8 @@
-# Runs the TLS Certificate Manager and its database, from the image the pipeline built (see .gitlab-ci.yml), with the
-# settings from the .env file beside this (see .env.example).
+# An example of running the TLS Certificate Manager and its database, from the published image on Docker Hub, with the
+# settings from the .env file beside this (see .env.example). Change the image's version to upgrade.
 services:
   app:
-    image: ${DOCKER_IMAGE_NAME}
+    image: programster/tls-certificate-manager:3.0.0-alpha1
     container_name: tls-certificate-manager
     restart: always
     depends_on:

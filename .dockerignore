@@ -2,8 +2,10 @@
 # afresh (vendor/, node_modules/ and the compiled JavaScript).
 .env
 .git
+.github
 .idea
 ssl
+testing
 site/.env
 site/vendor
 site/node_modules

@@ -1,0 +1,117 @@
+# Builds the Docker image from this repository, checks it, and for a version tag (e.g. 3.0.0 or 3.0.0-alpha1), publishes
+# it to Docker Hub as programster/tls-certificate-manager:<version>. Stable versions are also published as "latest",
+# and pre-releases (anything with a "-") never are. Deployments pin a version, and are made by a separate pipeline.
+#
+# Publishing needs the repository's DOCKERHUB_USERNAME variable and DOCKERHUB_TOKEN secret (a Docker Hub access token
+# that can only read and write this image), set in Settings > Secrets and variables > Actions.
+name: Image
+
+on:
+    push:
+        branches:
+            - main
+        tags:
+            - '*'
+    pull_request:
+        branches:
+            - main
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+# Never two runs for the same branch or tag at once, so an older run can't publish over a newer one.
+concurrency:
+    group: image-${{ github.ref }}
+    cancel-in-progress: false
+
+env:
+    LOCAL_IMAGE: tls-certificate-manager:ci
+    PUBLIC_IMAGE: programster/tls-certificate-manager
+
+jobs:
+    image:
+        runs-on: ubuntu-24.04
+        steps:
+            - uses: actions/checkout@v4
+
+            - uses: docker/setup-buildx-action@v3
+
+            # The build cache is kept in GitHub's cache, and only reused within the same day (PIPELINE_CACHE_PERIOD is
+            # the day's number), so each day's first build reinstalls everything, with the latest security updates.
+            - name: Build the image
+              run: >
+                  docker buildx build --progress=plain
+                  --build-arg PIPELINE_CACHE_PERIOD="$(( $(date -u +%s) / 86400 ))"
+                  --label org.opencontainers.image.source=https://github.com/${{ github.repository }}
+                  --label org.opencontainers.image.revision=${{ github.sha }}
+                  --label org.opencontainers.image.licenses=MIT
+                  --cache-from type=gha
+                  --cache-to type=gha,mode=max
+                  --tag "${LOCAL_IMAGE}" --load .
+
+            # PHPStan, at level 10 (see site/phpstan.neon.dist), on the image's own PHP. Composer is downloaded and
+            # checked against its published checksum, and installs the development packages PHPStan needs.
+            - name: Run PHPStan
+              run: >
+                  docker run --rm --network bridge --volume "${PWD}/site:/app" --workdir /app --entrypoint sh
+                  "${LOCAL_IMAGE}" -c '
+                  php -r "copy(\"https://getcomposer.org/download/2.11.4/composer.phar\", \"/tmp/composer.phar\");"
+                  && echo "564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de  /tmp/composer.phar"
+                  | sha256sum --check --strict
+                  && php /tmp/composer.phar install --no-interaction --no-progress
+                  && php -d memory_limit=2G vendor/bin/phpstan analyse --no-progress'
+
+            # Nothing sensitive in it, as anyone can look through a public image's layers.
+            - name: Check the image for anything sensitive
+              run: bash testing/check-image.sh "${LOCAL_IMAGE}"
+
+            # No known high or critical vulnerability that has a fix available. Ones with no fix yet can't be acted on,
+            # so they'd only block every release. Trivy comes from Aqua Security's repository, checked with its key.
+            - name: Scan the image for vulnerabilities
+              run: |
+                  curl --fail --silent --show-error --location https://get.trivy.dev/deb/public.key \
+                      | sudo gpg --dearmor --output /usr/share/keyrings/trivy.gpg
+                  echo "deb [signed-by=/usr/share/keyrings/trivy.gpg] https://get.trivy.dev/deb generic main" \
+                      | sudo tee /etc/apt/sources.list.d/trivy.list > /dev/null
+                  sudo apt-get update --quiet --quiet
+                  sudo apt-get install --yes --quiet --quiet --no-install-recommends trivy
+                  trivy image --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1 --no-progress \
+                      "${LOCAL_IMAGE}"
+
+            # A version that's already published is never replaced, as deployments pin versions, and expect one never
+            # to change under them. The token is piped in, so it isn't in the process list or the log.
+            - name: Publish to Docker Hub
+              if: startsWith(github.ref, 'refs/tags/')
+              env:
+                  VERSION: ${{ github.ref_name }}
+                  DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+                  DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+              run: |
+                  if [ -z "${DOCKERHUB_USERNAME}" ] || [ -z "${DOCKERHUB_TOKEN}" ]; then
+                      echo "The DOCKERHUB_USERNAME variable and DOCKERHUB_TOKEN secret must be set." >&2
+                      exit 1
+                  fi
+
+                  printf '%s' "${DOCKERHUB_TOKEN}" | docker login --username "${DOCKERHUB_USERNAME}" --password-stdin docker.io
+
+                  if docker manifest inspect "${PUBLIC_IMAGE}:${VERSION}" > /dev/null 2>&1; then
+                      echo "${PUBLIC_IMAGE}:${VERSION} is already published, so it won't be replaced." >&2
+                      docker logout docker.io
+                      exit 1
+                  fi
+
+                  PUSH_STATUS=0
+                  docker tag "${LOCAL_IMAGE}" "${PUBLIC_IMAGE}:${VERSION}"
+                  docker push "${PUBLIC_IMAGE}:${VERSION}" || PUSH_STATUS=$?
+
+                  case "${VERSION}" in
+                      *-*) echo "${VERSION} is a pre-release, so it isn't published as latest." ;;
+                      *) [ "${PUSH_STATUS}" -ne 0 ] || {
+                             docker tag "${LOCAL_IMAGE}" "${PUBLIC_IMAGE}:latest"
+                             docker push "${PUBLIC_IMAGE}:latest" || PUSH_STATUS=$?
+                         } ;;
+                  esac
+
+                  docker logout docker.io
+                  exit "${PUSH_STATUS}"
