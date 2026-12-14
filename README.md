@@ -300,6 +300,20 @@ git tag 3.0.0 && git push origin 3.0.0
 It needs the repository's `DOCKERHUB_USERNAME` variable and `DOCKERHUB_TOKEN` secret (a Docker Hub access token that
 can read and write the image), in Settings > Secrets and variables > Actions.
 
+### Security updates
+
+Every Monday, another workflow (`.github/workflows/security-updates.yml`) checks whether the newest published version
+is missing any updates from Debian's security repository, or a new version of PHP. If it is, it releases the next
+version with them, without anyone having to do anything:
+
+- the next patch version, e.g. `3.0.0` to `3.0.1`, or the next pre-release while the newest is one, e.g.
+  `3.0.0-alpha2` to `3.0.0-alpha3`.
+- tagged on the same commit as the newest version, so nothing unreleased on `main` goes out with it.
+- built, checked and published by the image workflow, as any other version is.
+
+It then opens an issue listing the updates, as a reminder to deploy the new version. It can also be run by hand,
+from the Actions tab.
+
 ## Licence
 
 MIT. See [LICENSE](LICENSE).

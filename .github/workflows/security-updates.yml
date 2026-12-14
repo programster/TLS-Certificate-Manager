@@ -1,0 +1,132 @@
+# Every week, checks whether the newest published image is missing any updates from Debian's security repository, or a
+# new version of PHP (see .github/scripts/find-image-updates.sh). If it is, it releases the next version with them: the
+# next patch version (3.0.0 to 3.0.1), or the next pre-release (3.0.0-alpha2 to 3.0.0-alpha3) while the newest is a
+# pre-release. It tags the same commit as the newest version, so nothing unreleased on main goes out with it, and starts
+# the Image workflow for the tag, which builds, checks and publishes it, getting every update as it builds.
+#
+# It then opens an issue listing the updates, as a reminder to deploy the new version, which is pinned in the
+# deployment pipeline. It can also be run by hand, from the Actions tab.
+#
+# A tag pushed with the workflow's own token doesn't start other workflows (so workflows can't set each other off
+# forever), which is why the Image workflow is started with "gh workflow run", which it does allow.
+name: Security updates
+
+on:
+    schedule:
+        # Mondays at 05:17 UTC, off the hour, when GitHub's scheduled runs are busiest.
+        - cron: '17 5 * * 1'
+    workflow_dispatch:
+
+permissions:
+    contents: write
+    actions: write
+    issues: write
+
+concurrency:
+    group: security-updates
+    cancel-in-progress: false
+
+env:
+    PUBLIC_IMAGE: programster/tls-certificate-manager
+
+jobs:
+    release-updates:
+        runs-on: ubuntu-24.04
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0
+                  fetch-tags: true
+
+            # The newest version tag, with pre-releases before their release (versionsort.suffix), so 3.0.0 is newer
+            # than 3.0.0-alpha2. It must already be published, or there's nothing to check.
+            - name: Find the newest version
+              id: newest
+              run: |
+                  VERSION=$(
+                      git -c versionsort.suffix=- tag --list --sort=-version:refname \
+                          | grep --extended-regexp '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' \
+                          | head --lines 1
+                  )
+
+                  if [ -z "${VERSION}" ]; then
+                      echo "::error::There are no version tags."
+                      exit 1
+                  fi
+
+                  if ! docker manifest inspect "${PUBLIC_IMAGE}:${VERSION}" > /dev/null 2>&1; then
+                      echo "::error::${VERSION} is tagged, but isn't on Docker Hub. Check its Image workflow run."
+                      exit 1
+                  fi
+
+                  echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+                  echo "::notice::The newest version is ${VERSION}."
+
+            - name: Look for updates
+              id: updates
+              env:
+                  VERSION: ${{ steps.newest.outputs.version }}
+              run: |
+                  docker pull --quiet "${PUBLIC_IMAGE}:${VERSION}"
+                  UPDATES=$(bash .github/scripts/find-image-updates.sh "${PUBLIC_IMAGE}:${VERSION}")
+
+                  if [ -z "${UPDATES}" ]; then
+                      echo "::notice::${VERSION} has every security update, so there's nothing to release."
+                      echo "found=false" >> "${GITHUB_OUTPUT}"
+                  else
+                      echo "found=true" >> "${GITHUB_OUTPUT}"
+                      printf '%s\n' "${UPDATES}" > "${RUNNER_TEMP}/updates.txt"
+                      printf '%s\n' "${UPDATES}"
+                  fi
+
+            - name: Tag the next version
+              id: next
+              if: steps.updates.outputs.found == 'true'
+              env:
+                  VERSION: ${{ steps.newest.outputs.version }}
+              run: |
+                  NEXT=$(bash .github/scripts/next-version.sh "${VERSION}")
+
+                  if git rev-parse --quiet --verify "refs/tags/${NEXT}" > /dev/null; then
+                      echo "::error::${NEXT} is already tagged, but isn't the newest version, so it's been left alone."
+                      exit 1
+                  fi
+
+                  git config user.name "github-actions[bot]"
+                  git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+                  MESSAGE_FILE="${RUNNER_TEMP}/tag-message.txt"
+                  printf 'Rebuilds %s with security updates\n\n' "${VERSION}" > "${MESSAGE_FILE}"
+                  cat "${RUNNER_TEMP}/updates.txt" >> "${MESSAGE_FILE}"
+                  git tag --annotate "${NEXT}" --file "${MESSAGE_FILE}" "refs/tags/${VERSION}^{commit}"
+                  git push origin "refs/tags/${NEXT}"
+                  echo "version=${NEXT}" >> "${GITHUB_OUTPUT}"
+                  echo "::notice::Tagged ${NEXT}, on the same commit as ${VERSION}."
+
+            - name: Build and publish it
+              if: steps.updates.outputs.found == 'true'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  NEXT: ${{ steps.next.outputs.version }}
+              run: gh workflow run image.yml --ref "${NEXT}"
+
+            - name: Open an issue to deploy it
+              if: steps.updates.outputs.found == 'true'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  VERSION: ${{ steps.newest.outputs.version }}
+                  NEXT: ${{ steps.next.outputs.version }}
+              run: |
+                  BODY_FILE="${RUNNER_TEMP}/issue.md"
+
+                  {
+                      echo "${NEXT} rebuilds ${VERSION} with these updates, which it gets as it builds:"
+                      echo
+                      echo '```text'
+                      cat "${RUNNER_TEMP}/updates.txt"
+                      echo '```'
+                      echo
+                      echo "Once the Image workflow has published \`${PUBLIC_IMAGE}:${NEXT}\`, deploy it by"
+                      echo "changing the version in the deployment pipeline's docker-compose.yml, and close this issue."
+                  } > "${BODY_FILE}"
+
+                  gh issue create --title "Deploy ${NEXT}, with security updates" --body-file "${BODY_FILE}"
