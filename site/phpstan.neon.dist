@@ -1,0 +1,28 @@
+# PHPStan's settings: run it with vendor/bin/phpstan analyse (see the README's Development section).
+parameters:
+    level: 10
+    phpVersion: 80600
+    paths:
+        - bootstrap.php
+        - collections
+        - controllers
+        - database
+        - enums
+        - exceptions
+        - libs
+        - middleware
+        - models
+        - public/index.php
+        - scripts
+        - views
+    # The site's classes have no namespaces, and are loaded by programster/autoloader, which PHPStan can't follow, so
+    # it's told where they are.
+    scanDirectories:
+        - collections
+        - controllers
+        - enums
+        - exceptions
+        - libs
+        - middleware
+        - models
+        - views

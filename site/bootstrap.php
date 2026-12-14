@@ -1,59 +1,36 @@
 <?php
 
-use Programster\Autoloader\Autoloader;
+/*
+ * Sets up everything a request or script needs: Composer's autoloader, the site's own autoloader, and the settings from
+ * the .env file, which docker/startup.sh writes from the container's environment (see Config). The file is outside the
+ * site's folder, so in development, where that folder is mounted from the host, the secrets aren't written into the
+ * checkout. Every time is stored and worked with in UTC. Pages show them in UK time.
+ */
 
 require_once(__DIR__ . '/vendor/autoload.php');
 
+date_default_timezone_set('UTC');
 
-$dotenv = new Symfony\Component\Dotenv\Dotenv();
-$dotenv->overload('/.env');
-
-
-$requiredEnvVars = array(
-    "ENVIRONMENT",
-    "DB_USER",
-    "DB_PASSWORD",
-    "DB_NAME",
-    "DB_HOST",
-    "ADMIN_AUTH_TOKEN_ID",
-    "ADMIN_AUTH_TOKEN_HASH",
-);
-
-foreach ($requiredEnvVars as $requiredEnvVar)
-{
-    if (getenv($requiredEnvVar) === false)
-    {
-        throw new Exception("Required environment variable not set: " . $requiredEnvVar);
-    }
-}
-
-define('ENVIRONMENT', getenv('ENVIRONMENT'));
-define('DB_HOST', getenv('DB_HOST'));
-define('DB_USER', getenv('DB_USER'));
-define('DB_PASSWORD', getenv('DB_PASSWORD'));
-define('DB_NAME', getenv('DB_NAME'));
-define('ADMIN_AUTH_TOKEN_ID', getenv('ADMIN_AUTH_TOKEN_ID'));
-define('ADMIN_AUTH_TOKEN_HASH', base64_decode(getenv('ADMIN_AUTH_TOKEN_HASH')));
-
-
-if (ENVIRONMENT === "dev" || ENVIRONMENT === "staging")
-{
-    error_reporting(E_ALL);
-}
-else
-{
-    error_reporting(0);
-}
-
-displayErrorDetails:
-
-$autoloader = new Autoloader([
-    __DIR__,
-    __DIR__ . "/controllers",
-    __DIR__ . "/database/seeder",
-    __DIR__ . "/exceptions",
-    __DIR__ . "/libs",
-    __DIR__ . "/middleware",
-    __DIR__ . "/models",
-    __DIR__ . "/models/orm",
+new Programster\Autoloader\Autoloader([
+    __DIR__ . '/collections',
+    __DIR__ . '/controllers',
+    __DIR__ . '/enums',
+    __DIR__ . '/exceptions',
+    __DIR__ . '/libs',
+    __DIR__ . '/middleware',
+    __DIR__ . '/models',
+    __DIR__ . '/models/orm',
+    __DIR__ . '/views',
+    __DIR__ . '/views/pages',
+    __DIR__ . '/views/partials',
 ]);
+
+$envFile = '/.env';
+
+if (!file_exists($envFile))
+{
+    throw new Exception("Missing the required environment file: {$envFile}");
+}
+
+$dotEnv = new Symfony\Component\Dotenv\Dotenv();
+$dotEnv->load($envFile);

@@ -1,47 +1,44 @@
 <?php
 
-/**
- * Middleware that ensures that an auth token was provided, and that it is a token within our system.
+/*
+ * Requires an API request to have a valid auth token (see ApiTokenAuthenticator), and, for endpoints that only admin
+ * tokens may use, an admin one. The token is passed on to the controller in the request (see ApiCaller), so it's only
+ * checked once.
  */
 
-use Programster\Http\HttpCode;
-use Programster\PgsqlObjects\Exceptions\ExceptionNoSuchIdException;
-use Psr\Http\Message\ServerRequestInterface;
-use Psr\Http\Server\RequestHandlerInterface;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Server\MiddlewareInterface;
+use Psr\Http\Server\RequestHandlerInterface;
 
-class MiddlewareTokenAuth implements \Psr\Http\Server\MiddlewareInterface
+final readonly class MiddlewareTokenAuth implements MiddlewareInterface
 {
-    public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
+    private ApiAccessEnum $m_access;
+
+
+    /**
+     * @param ApiAccessEnum $access - which tokens may call the endpoint.
+     */
+    public function __construct(ApiAccessEnum $access)
     {
-        try
-        {
-            try
-            {
-                $authToken = Auth::getAuthToken($request);
-            }
-            catch (ExceptionNoSuchIdException | ExceptionBadRequest)
-            {
-                throw new ExceptionUnauthorized();
-            }
+        $this->m_access = $access;
+    }
 
-            $response = $handler->handle($request);
-        }
-        catch (ExceptionUnauthorized | ExceptionVerificationFailed)
+
+    /**
+     * @throws ExceptionAuthenticationFailed - if the request has no valid token.
+     * @throws ExceptionForbiddenRequest - if the endpoint needs an admin token, and it isn't one.
+     */
+    public function process(ServerRequestInterface $request, RequestHandlerInterface $handler) : ResponseInterface
+    {
+        $caller = ApiTokenAuthenticator::authenticate($request);
+
+        if ($this->m_access === ApiAccessEnum::ADMIN_TOKEN && $caller->getLevel() !== AuthTokenLevel::ADMIN)
         {
-            $response = SlimLib::createJsonResponse(
-                ["error" => ["message" => "Authentication failed"]],
-                HttpCode::UNAUTHORIZED
-            );
-        }
-        catch (ExceptionPermissionDenied $e)
-        {
-            $response = SlimLib::createJsonResponse(
-                ["error" => ["message" => $e->getMessage()]],
-                HttpCode::FORBIDDEN
-            );
+            $message = "You need to be an admin to perform this action.";
+            throw new ExceptionForbiddenRequest($message, ErrorCodeEnum::PERMISSION_DENIED);
         }
 
-        return $response;
+        return $handler->handle($caller->addToRequest($request));
     }
 }

@@ -1,10 +1,14 @@
+# Runs the TLS Certificate Manager for development: the image is built here, and the site's code is mounted from this
+# checkout, so an edit shows up on the next request (opcache checks for changes when ENVIRONMENT=dev). Run
+# "composer install" and "npm install && npm run watch" in site/ first, as the mounted folder brings its own vendor/
+# and public/js/. The database's port is published, for looking at it.
 services:
   app:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: app
     image: ${DOCKER_IMAGE_NAME}
+    container_name: tls-certificate-manager
     restart: always
     depends_on:
       - db
@@ -12,35 +16,36 @@ services:
       - "80:80"
       - "443:443"
     volumes:
-      - ./ssl:/etc/apache2/ssl # needs to not be RO if wish to use self-generated certs
+      - ./ssl:/etc/apache2/ssl
       - ./site:/var/www/site
+      - sessions:/var/lib/php/tls-certificate-manager-sessions
     environment:
-      - ADMIN_AUTH_TOKEN_ID
-      - ADMIN_AUTH_TOKEN_HASH
       - ENVIRONMENT
       - SSL_ENABLED
+      - ADMIN_AUTH_TOKEN_ID
+      - ADMIN_AUTH_TOKEN_HASH
+      - PROXY_MODE
+      - TRUSTED_PROXIES
+      - DB_NAME
       - DB_USER
       - DB_PASSWORD
-      - DB_NAME
       - DB_HOST=db
-      - MOUNTED_SITE=1
-      - HOST_USER_ID
-      - HOST_GROUP_ID
 
   db:
-    image: postgres:16.4-bullseye
-    container_name: db
+    image: postgres:16-trixie
+    container_name: tls-certificate-manager-db
     restart: always
     environment:
       - POSTGRES_USER=${DB_USER}
       - POSTGRES_PASSWORD=${DB_PASSWORD}
       - POSTGRES_DB=${DB_NAME}
     ports:
-      - 5432:5432
+      - "127.0.0.1:5432:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
 
 volumes:
   db-data:
     driver: local
-
+  sessions:
+    driver: local

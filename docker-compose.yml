@@ -1,10 +1,9 @@
+# Runs the TLS Certificate Manager and its database, from the image the pipeline built (see .gitlab-ci.yml), with the
+# settings from the .env file beside this (see .env.example).
 services:
   app:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: app
     image: ${DOCKER_IMAGE_NAME}
+    container_name: tls-certificate-manager
     restart: always
     depends_on:
       - db
@@ -12,20 +11,26 @@ services:
       - "80:80"
       - "443:443"
     volumes:
-      - ./ssl:/etc/apache2/ssl # needs to not be RO if wish to use self-generated certs
+      # The certificate the site serves when SSL_ENABLED=1. Not read-only, so a self-signed one can be made if it's
+      # missing (see docker/startup.sh).
+      - ./ssl:/etc/apache2/ssl
+      # The sign-in sessions, so administrators stay signed in when the container is replaced.
+      - sessions:/var/lib/php/tls-certificate-manager-sessions
     environment:
-      - ADMIN_AUTH_TOKEN_ID
-      - ADMIN_AUTH_TOKEN_HASH
       - ENVIRONMENT
       - SSL_ENABLED
+      - ADMIN_AUTH_TOKEN_ID
+      - ADMIN_AUTH_TOKEN_HASH
+      - PROXY_MODE
+      - TRUSTED_PROXIES
+      - DB_NAME
       - DB_USER
       - DB_PASSWORD
-      - DB_NAME
       - DB_HOST=db
 
   db:
-    image: postgres:16.4-bullseye
-    container_name: db
+    image: postgres:16-trixie
+    container_name: tls-certificate-manager-db
     restart: always
     environment:
       - POSTGRES_USER=${DB_USER}
@@ -37,4 +42,5 @@ services:
 volumes:
   db-data:
     driver: local
-
+  sessions:
+    driver: local

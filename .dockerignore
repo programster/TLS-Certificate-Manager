@@ -1,6 +1,10 @@
+# Only what the image needs is sent to the build: never the .env file, which holds secrets, nor what the build makes
+# afresh (vendor/, node_modules/ and the compiled JavaScript).
 .env
-site/vendor
-node_modules
 .git
-certs
+.idea
 ssl
+site/.env
+site/vendor
+site/node_modules
+site/public/js

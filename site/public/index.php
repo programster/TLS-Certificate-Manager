@@ -1,69 +1,43 @@
 <?php
 
-
-use Programster\Http\HttpCode;
-use Psr\Http\Message\ServerRequestInterface;
+/*
+ * Handles every request that isn't for a file in public/: the API (/api/...), which services call with auth tokens,
+ * and the web interface, which administrators sign in to.
+ */
 
 require_once(__DIR__ . '/../bootstrap.php');
 
-
-
-// Manually include/require any classes here that may potentially be stored in the session.
-//require_once(__DIR__ . '/../models/MyModel.php');
-
-// start the session here instead of bootstrap, because sessions only apply to web, not scripts.
-
 $app = Slim\Factory\AppFactory::create();
+$responseFactory = $app->getResponseFactory();
 
+# Slim runs middleware in the reverse of the order it's added, so the last added runs first.
 $app->addBodyParsingMiddleware();
 $app->addRoutingMiddleware();
-$app->addMiddleware(new MiddlewareTrailingSlash()); // this must be last (which means it executes first).
+$app->add(new RequireSignInMiddleware($responseFactory));
+$app->add(new SameOriginFormMiddleware());
+$app->add(new MiddlewareTrailingSlash());
 
-// register the error middleware. This must be registered last so that it gets executed first.
 $errorMiddleware = $app->addErrorMiddleware(
-    displayErrorDetails: (ENVIRONMENT === "dev" || ENVIRONMENT === "staging"),
-    logErrors: true,
-    logErrorDetails: true
+    SiteSpecific::getConfig()->getEnvironment()->canShowErrorDetails(),
+    false,
+    false
 );
 
-// Set the error middlewares 404 handler
-$errorMiddleware->setErrorHandler(\Slim\Exception\HttpNotFoundException::class, function (
-    ServerRequestInterface $request,
-    \Throwable $exception,
-    bool $displayErrorDetails,
-    bool $logErrors,
-    bool $logErrorDetails
-) {
-    $responseBody = ["error" => ["message" => "That route does not exist."]];
-    return SlimLib::createJsonResponse($responseBody, HttpCode::NOT_FOUND);
-});
+# Slim's own handler shows the errors SiteErrorHandler doesn't handle itself, such as a crash in a page.
+$pageErrorHandler = new Slim\Handlers\ErrorHandler($app->getCallableResolver(), $responseFactory);
+$errorMiddleware->setDefaultErrorHandler(new SiteErrorHandler($pageErrorHandler, $responseFactory));
 
-$customErrorHandler = function (
-    ServerRequestInterface $request,
-    Throwable $exception,
-    bool $displayErrorDetails,
-    bool $logErrors,
-    bool $logErrorDetails
-) use ($app) {
-    $payload = ['error' => ['message' => $exception->getMessage()]];
+# The API, which the SDK (programster/tls-cert-manager-sdk) and the downloaders use.
+ApiAuthTokenAssignmentsController::registerRoutes($app);
+ApiAuthTokensController::registerRoutes($app);
+ApiCertificatesController::registerRoutes($app);
 
-    $response = $app->getResponseFactory()->createResponse();
-
-    $response->getBody()->write(
-        json_encode($payload, JSON_UNESCAPED_UNICODE)
-    );
-
-    $response = $response->withStatus(HttpCode::INTERNAL_SERVER_ERROR->value);
-    return $response;
-};
-
-$errorMiddleware->setDefaultErrorHandler($customErrorHandler);
-
-
-// Register all of your controllers here. Preferably in alphabetical order.
-AuthTokensController::registerRoutes($app);
-AuthTokenAssignmentsController::registerRoutes($app);
+# The web interface.
+AdminsController::registerRoutes($app);
 CertificatesController::registerRoutes($app);
-
+DashboardController::registerRoutes($app);
+LogController::registerRoutes($app);
+SignInController::registerRoutes($app);
+TokensController::registerRoutes($app);
 
 $app->run();

@@ -1,36 +1,40 @@
 <?php
 
-use Psr\Http\Message\ServerRequestInterface;
-use Psr\Http\Server\RequestHandlerInterface;
-use Psr\Http\Message\ResponseInterface;
+/*
+ * Treats a path with a trailing slash as the same path without it, e.g. "/api/certs/" as "/api/certs": a page load is
+ * redirected to it, and any other request is handled as if it had been sent to it.
+ */
 
-class MiddlewareTrailingSlash implements \Psr\Http\Server\MiddlewareInterface
+use Programster\Http\HttpCode;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Server\MiddlewareInterface;
+use Psr\Http\Server\RequestHandlerInterface;
+
+final readonly class MiddlewareTrailingSlash implements MiddlewareInterface
 {
-    public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
+    public function process(ServerRequestInterface $request, RequestHandlerInterface $handler) : ResponseInterface
     {
         $uri = $request->getUri();
         $path = $uri->getPath();
 
-        if ($path != '/' && substr($path, -1) == '/')
+        if ($path !== '/' && str_ends_with($path, '/'))
         {
-            // redirect paths with a trailing slash
-            // to their non-trailing counterpart
-            $uri = $uri->withPath(substr($path, 0, -1));
+            $trimmedPath = rtrim($path, '/');
+            $uri = $uri->withPath(($trimmedPath === "") ? "/" : $trimmedPath);
 
-            if ($request->getMethod() == 'GET')
+            if ($request->getMethod() === 'GET')
             {
-                $response = new \Slim\Psr7\Response();
-                $response = $response->withHeader('Location', (string)$uri)->withStatus(307);
+                $redirect = (new Slim\Psr7\Response())->withHeader('Location', (string) $uri);
+                $response = $redirect->withStatus(HttpCode::TEMPORARY_REDIRECT->value);
             }
             else
             {
-                $request = $request->withUri($uri);
-                $response = $handler->handle($request);
+                $response = $handler->handle($request->withUri($uri));
             }
         }
         else
         {
-            // do nothing. Just pass through.
             $response = $handler->handle($request);
         }
 

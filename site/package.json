@@ -1,0 +1,14 @@
+{
+    "name": "tls-certificate-manager",
+    "private": true,
+    "description": "The front end of the TLS Certificate Manager, compiled from TypeScript to ES modules.",
+    "scripts": {
+        "clean": "rm --recursive --force public/js",
+        "build": "npm run clean && tsc --project tsconfig.json --sourceMap false",
+        "build-dev": "npm run clean && tsc --project tsconfig.json",
+        "watch": "tsc --project tsconfig.json --watch"
+    },
+    "devDependencies": {
+        "typescript": "^7.0.2"
+    }
+}

@@ -10,3 +10,7 @@ site/vendor
 # ignore all libreoffice lock files
 .~lock*
 
+
+# The front end: its packages, and the JavaScript compiled from site/ts/.
+site/node_modules
+site/public/js

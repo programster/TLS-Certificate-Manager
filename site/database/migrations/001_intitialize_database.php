@@ -15,7 +15,7 @@ class InitializeDatabase implements MigrationInterface
     }
 
 
-    private function createCertificateBundlesTable(PgSqlConnection $db)
+    private function createCertificateBundlesTable(PgSqlConnection $db) : void
     {
         $query = "
             CREATE TABLE certificate_bundle (
@@ -29,7 +29,7 @@ class InitializeDatabase implements MigrationInterface
         $db->query($query);
     }
 
-    private function createCertificateAuthTokensTable(PgSqlConnection $db)
+    private function createCertificateAuthTokensTable(PgSqlConnection $db) : void
     {
         $query = "
             CREATE TABLE auth_token (
@@ -44,7 +44,7 @@ class InitializeDatabase implements MigrationInterface
     }
 
 
-    private function createAuthTokenAssignmentsTable(PgSqlConnection $db)
+    private function createAuthTokenAssignmentsTable(PgSqlConnection $db) : void
     {
         $query = "
             CREATE TABLE auth_token_assignment (

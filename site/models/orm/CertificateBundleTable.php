@@ -1,78 +1,119 @@
 <?php
 
-use Programster\PgsqlLib\PgSqlConnection;
+/*
+ * The certificate_bundle table: each bundle is a certificate, its chain, and its private key, for one name, e.g. a
+ * domain and its subdomains.
+ */
 
-class CertificateBundleTable extends \Programster\PgsqlObjects\AbstractTable
+use Programster\PgsqlLib\PgSqlConnection;
+use Programster\PgsqlObjects\AbstractUuidTable;
+use Programster\PgsqlObjects\CacheMode;
+use Programster\PgsqlObjects\RecordCollection;
+use Programster\PgsqlObjects\SortBy;
+use Programster\PgsqlObjects\SortOrder;
+
+/**
+ * @extends AbstractUuidTable<CertificateBundleRecord>
+ */
+final class CertificateBundleTable extends AbstractUuidTable
 {
-    public function getObjectClassName(): string
+    public function getDb() : PgSqlConnection
+    {
+        return SiteSpecific::getDb();
+    }
+
+
+    public function getFieldsThatAllowNull() : array
+    {
+        return [];
+    }
+
+
+    public function getFieldsThatHaveDefaults() : array
+    {
+        return [];
+    }
+
+
+    public function getVirtualFields() : array
+    {
+        return [];
+    }
+
+
+    public function getObjectClassName() : string
     {
         return CertificateBundleRecord::class;
     }
 
-    public function getDb(): PgSqlConnection
-    {
-        return ServiceLib::getDb();
-    }
 
-    public function getFieldsThatAllowNull(): array
-    {
-        return [];
-    }
-
-    public function getFieldsThatHaveDefaults(): array
-    {
-        return [];
-    }
-
-    public function getTableName(): string
+    public function getTableName() : string
     {
         return "certificate_bundle";
     }
 
-    public function generateId(): mixed
-    {
-        return \Programster\PgsqlObjects\Utils::generateUuid();
-    }
 
-    public function isIdGeneratedInDatabase(): bool
+    /**
+     * Load every bundle, by name.
+     * @return RecordCollection<CertificateBundleRecord>
+     */
+    public function loadAllByName() : RecordCollection
     {
-        return false;
+        return $this->loadAll(CacheMode::IGNORE_CACHE, new SortBy("name", SortOrder::ASC));
     }
 
 
     /**
-     * Fetches the certificate bundles that thie provided auth token has read access to.
-     * This may retrieve certificates that the user can read, but not update (e.g. full read user)
+     * Load every bundle, by name, with what its certificate says, for the web interface's lists.
      */
-    public function fetchForAuthTokenReadAccess(AuthTokenRecord $authToken)
+    public function loadAllOverviews() : BundleOverviewCollection
     {
-        if (in_array($authToken->getAccessLevel(), [AuthTokenLevel::FULL_READ, AuthTokenLevel::ADMIN]))
+        $overviews = [];
+
+        foreach ($this->loadAllByName() as $bundle)
         {
-            $certificates = $this->loadAll();
+            $overviews[] = BundleOverview::createForBundle($bundle);
+        }
+
+        return new BundleOverviewCollection(...$overviews);
+    }
+
+
+    /**
+     * Load the bundles an API caller may read: every bundle for admin and full read tokens, and only the ones it's
+     * been assigned for the others.
+     *
+     * @return RecordCollection<CertificateBundleRecord>
+     */
+    public function loadReadableBy(ApiCaller $caller) : RecordCollection
+    {
+        $level = $caller->getLevel();
+
+        if ($level === AuthTokenLevel::ADMIN || $level === AuthTokenLevel::FULL_READ)
+        {
+            $bundles = $this->loadAllByName();
         }
         else
         {
-            $authTokenId = $authToken->getId();
-            $subQuery = AuthTokenAssignmentTable::getInstance()->getSelectCertificateIdsForAuthTokenIdQuery($authTokenId);
-            $query = "SELECT * FROM {$this->getEscapedTableName()} WHERE id IN($subQuery)";
-            $result = $this->getDb()->query($query);
-            $certificates = $this->convertPgResultToObjects($result);
+            $bundles = $this->loadAssignedToToken($caller->getTokenId());
         }
 
-        return $certificates;
+        return $bundles;
     }
 
 
     /**
-     * Fetches the certificate bundles that were specifically assigne to an auth token.
+     * Load the bundles an auth token has been assigned, by name.
+     * @return RecordCollection<CertificateBundleRecord>
      */
-    public function fetchAssignedToAuthToken(AuthTokenRecord $authToken)
+    public function loadAssignedToToken(string $tokenId) : RecordCollection
     {
-        $authTokenId = $authToken->getId();
-        $subQuery = AuthTokenAssignmentTable::getInstance()->getSelectCertificateIdsForAuthTokenIdQuery($authTokenId);
-        $query = "SELECT * FROM {$this->getEscapedTableName()} WHERE id IN($subQuery)";
-        $result = $this->getDb()->query($query);
-        $certificates = $this->convertPgResultToObjects($result);
-        return $certificates;
+        $query =
+            "SELECT * FROM {$this->getEscapedQualifiedTableName()} "
+            . "WHERE \"id\" IN (SELECT \"certificate_bundle_id\" FROM "
+            . AuthTokenAssignmentTable::getInstance()->getEscapedQualifiedTableName()
+            . " WHERE \"auth_token_id\" = \$1) ORDER BY \"name\"";
+
+        return $this->convertPgResultToObjects($this->getDb()->query($query, [$tokenId]), CacheMode::IGNORE_CACHE);
     }
 }

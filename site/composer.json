@@ -1,29 +1,35 @@
 {
+    "name": "programster/tls-certificate-manager",
+    "description": "Stores TLS certificates, and gives each service the ones it may read, with a web interface for managing them.",
+    "type": "project",
+    "license": "MIT",
     "require": {
-        "ext-yaml": "*",
-        "guzzlehttp/guzzle": "^7.4",
-        "programster/autoloader": "1.*",
-        "programster/core-libs": "^2.3",
-        "programster/http-codes": "^2.0",
-        "programster/pgsql-migrations": "^1.1",
-        "programster/pgsql-objects": "^3.0",
-        "slim/psr7": "^1.5",
-        "slim/slim": "4.*",
-        "symfony/dotenv": "^5.3",
-        "ext-pgsql": "*"
+        "php": "^8.6",
+        "ext-mbstring": "*",
+        "ext-openssl": "*",
+        "ext-pgsql": "*",
+        "darsyn/ip": "^6.1",
+        "programster/abstract-view": "^2.0",
+        "programster/autoloader": "^2.0",
+        "programster/collections": "^4.0",
+        "programster/core-libs": "^4.1",
+        "programster/http-codes": "^2.1",
+        "programster/log": "^4.0",
+        "programster/pgsql-lib": "^4.0.0-alpha1@alpha",
+        "programster/pgsql-logger": "^3.0.0-alpha3@alpha",
+        "programster/pgsql-migrations": "^1.2",
+        "programster/pgsql-objects": "^5.0.0-alpha14@alpha",
+        "slim/psr7": "^1.7",
+        "slim/slim": "^4.14",
+        "symfony/dotenv": "^8.0"
+    },
+    "require-dev": {
+        "phpstan/phpstan": "^2.1"
     },
     "config": {
         "sort-packages": true,
-        "platform" : {
-            "php": "8.5.0",
-            "ext-simplexml": "1",
-            "ext-mbstring": "1",
-            "ext-dom": "1",
-            "ext-xml": "1",
-            "ext-xmlwriter": "1",
-            "ext-curl": "1",
-            "ext-zip": "1",
-            "ext-pgsql": "1"
+        "platform": {
+            "php": "8.6.0"
         }
     }
 }

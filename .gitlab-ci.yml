@@ -1,67 +1,164 @@
-image: docker:19.03.12
+# Builds the site's image, and deploys it to the staging and production servers.
+
+# Only run for commits pushed to a branch, not for tags, as tagging a commit that has already been built would only
+# build it again.
+workflow:
+    rules:
+        - if: $CI_COMMIT_TAG
+          when: never
+        - when: always
+
 
 variables:
-  ENVIRONMENT: $CI_COMMIT_BRANCH
+    ENVIRONMENT: $CI_COMMIT_BRANCH
+
+    # Every image the pipeline builds has this label, so pruning old images only ever removes this project's, and
+    # "docker image prune" only removes untagged images that no container uses, so never the one that's running.
+    PRUNE_LABEL: "org.programster.project=${DOCKER_IMAGE_NAME}"
+
+    # How long the build cache can be reused for, in seconds: 86400 is a day. Time is split into periods this long,
+    # counted from the Unix epoch (so a day's runs from midnight UTC), and builds reuse the cache only within the same
+    # period, as each Dockerfile's RUNs use the period's number (PIPELINE_CACHE_PERIOD). So each period's first build
+    # reinstalls everything, picking up the latest security updates, and a cached "apt-get update" can never be older
+    # than this. It can be set for a single run from GitLab (Build > Pipelines > Run pipeline), or for every project
+    # in the group's CI/CD variables. To rebuild everything straight away, run the pipeline with FRESH_BUILD set to 1
+    # instead, which ignores the cache, and saves a fresh one.
+    PIPELINE_CACHE_TTL: "86400"
 
 
 before_script:
-  - cd ${CI_PROJECT_DIR}
-
-
-stages:
-  - build
-  - deploy
-
-.definitions:
-  script: &script
-    - apt-get update -qq
-    # Setup SSH deploy keys
-    - which ssh-agent || ( apt-get install -qq openssh-client )
-    - eval $(ssh-agent -s)
-    - mkdir -p ~/.ssh
-    - chmod 700 ${PRIVATE_SSH_KEY}
-    - ssh-add ${PRIVATE_SSH_KEY}
-    - '[[ -f /.dockerenv ]] && echo -e "Host *\n\tStrictHostKeyChecking no\n\n" > ~/.ssh/config'
-    - scp -P ${SSH_PORT} ${ENV_FILE} ${SSH_USER}@${SSH_HOST}:~/.env
-    - scp -P ${SSH_PORT} docker-compose.yml ${SSH_USER}@${SSH_HOST}:~/docker-compose.yml
-    - ssh -p ${SSH_PORT} ${SSH_USER}@${SSH_HOST} "docker login -u ${DOCKER_REGISTRY_USER} -p ${DOCKER_REGISTRY_PASSWORD} ${DOCKER_REGISTRY_HOST}:5000"
-    - ssh -p ${SSH_PORT} ${SSH_USER}@${SSH_HOST} "docker pull $DOCKER_REGISTRY_HOST:5000/$DOCKER_IMAGE_NAME:$CI_COMMIT_BRANCH"
-    - ssh -p ${SSH_PORT} ${SSH_USER}@${SSH_HOST} "docker tag $DOCKER_REGISTRY_HOST:5000/$DOCKER_IMAGE_NAME:$CI_COMMIT_BRANCH $DOCKER_IMAGE_NAME"
-    - ssh -p ${SSH_PORT} ${SSH_USER}@${SSH_HOST} "${DOCKER_COMPOSE_COMMAND} down && ${DOCKER_COMPOSE_COMMAND} up -d"
-
-
-build:
-  image: docker:19.03.12
-  stage: build
-  only:
-    - staging
-    - production
-  script:
     - cd ${CI_PROJECT_DIR}
-    - echo "${DOCKER_REGISTRY_USER} -p ${DOCKER_REGISTRY_PASSWORD} ${DOCKER_REGISTRY_HOST}:5000"
-    - echo ${DOCKER_REGISTRY_PASSWORD} | docker login --username ${DOCKER_REGISTRY_USER} --password-stdin ${DOCKER_REGISTRY_HOST}:5000
-    - docker build --no-cache --pull -f Dockerfile -t ${DOCKER_REGISTRY_HOST}:5000/${DOCKER_IMAGE_NAME}:${CI_COMMIT_BRANCH} .
-    - docker push ${DOCKER_REGISTRY_HOST}:5000/${DOCKER_IMAGE_NAME}:${CI_COMMIT_BRANCH}
+
+
+# The build jobs only wait for what they need (see each one's needs:), not for the stage before, so the stages only
+# group them.
+stages:
+    - build
+    - deploy
+
+
+# Installs Docker's CLI and buildx from Docker's own repository, checked with its signing key, in the build jobs'
+# Debian image (the Docker daemon is the runner's). Then works out which period of PIPELINE_CACHE_TTL seconds this is,
+# as PIPELINE_CACHE_PERIOD, for the build jobs to pass to their Dockerfiles, and sets up a builder that can also keep
+# its cache in the registry, so a build on any runner can use it. It refuses a TTL that isn't a whole number of
+# seconds, above 0, and without a leading 0, which the shell would read as octal.
+.buildx-setup:
+    script:
+        - apt-get update --quiet --quiet
+        - apt-get install --yes --quiet --quiet --no-install-recommends ca-certificates curl gpg
+        - install --mode=0755 --directory /etc/apt/keyrings
+        - curl --fail --silent --show-error --location https://download.docker.com/linux/debian/gpg | gpg --dearmor --output /etc/apt/keyrings/docker.gpg
+        - echo "deb [signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian trixie stable" > /etc/apt/sources.list.d/docker.list
+        - apt-get update --quiet --quiet
+        - apt-get install --yes --quiet --quiet --no-install-recommends docker-ce-cli docker-buildx-plugin
+        - |
+          case "${PIPELINE_CACHE_TTL}" in
+              "" | *[!0-9]* | 0*) echo "PIPELINE_CACHE_TTL must be a whole number of seconds, above 0." >&2; exit 1 ;;
+          esac
+        - PIPELINE_CACHE_PERIOD=$(( $(date -u +%s) / PIPELINE_CACHE_TTL ))
+        - echo "The build cache is for period ${PIPELINE_CACHE_PERIOD}, of ${PIPELINE_CACHE_TTL} seconds."
+        # The password is piped in, so it isn't in the process list or the job's log.
+        - printf '%s' "${DOCKER_REGISTRY_PASSWORD}" | docker login --username "${DOCKER_REGISTRY_USER}" --password-stdin ${DOCKER_REGISTRY_HOST}:5000
+        - IMAGE="${DOCKER_REGISTRY_HOST}:5000/${DOCKER_IMAGE_NAME}"
+        # The builder is a container on the runner's Docker (buildx_buildkit_<name>0), with its cache in a volume, both
+        # kept between jobs, so only the first build on a runner (or after they're removed) has to fetch the cache
+        # from the registry. Each job's own Docker client starts without the builder's name, so it registers it again,
+        # and buildx finds its container and volume still there.
+        - BUILDER="builder-${CI_PROJECT_PATH_SLUG}"
+        - docker buildx inspect "${BUILDER}" > /dev/null 2>&1
+          || docker buildx create --driver docker-container --name "${BUILDER}"
+        - docker buildx use "${BUILDER}"
+
+
+# The site's image, which compiles its own TypeScript in its first stage. Its build cache is kept in the registry,
+# under a "buildcache" tag, which each build replaces, so old caches don't build up.
+build-site:
+    image: debian:13
+    stage: build
+    only:
+        - staging
+        - production
+    needs: []
+    variables:
+        DEBIAN_FRONTEND: noninteractive
+    script:
+        - !reference [.buildx-setup, script]
+        - >
+          docker buildx build --progress=plain ${FRESH_BUILD:+--no-cache}
+          --build-arg PIPELINE_CACHE_PERIOD="${PIPELINE_CACHE_PERIOD}"
+          --label "${PRUNE_LABEL}"
+          --cache-from type=registry,ref=${IMAGE}:buildcache
+          --cache-to type=registry,ref=${IMAGE}:buildcache,mode=max
+          --file Dockerfile --tag ${IMAGE}:${CI_COMMIT_REF_SLUG} --push .
+
+
+# The image the deploy jobs run in (see docker/deployer/Dockerfile). It's one layer, so its cache is kept in the image
+# itself.
+build-deployer:
+    image: debian:13
+    stage: build
+    only:
+        - staging
+        - production
+    needs: []
+    variables:
+        DEBIAN_FRONTEND: noninteractive
+    script:
+        - !reference [.buildx-setup, script]
+        - >
+          docker buildx build --progress=plain ${FRESH_BUILD:+--no-cache}
+          --build-arg PIPELINE_CACHE_PERIOD="${PIPELINE_CACHE_PERIOD}"
+          --label "${PRUNE_LABEL}"
+          --cache-from type=registry,ref=${IMAGE}-deployer
+          --cache-to type=inline
+          --tag ${IMAGE}-deployer --push docker/deployer
+
+
+.deploy:
+    image: ${DOCKER_REGISTRY_HOST}:5000/${DOCKER_IMAGE_NAME}-deployer
+    stage: deploy
+    needs:
+        - build-site
+        - build-deployer
+    variables:
+        # So the runner can pull the deployer image from the registry, before the job's script runs. This is only
+        # safe while the registry's passwords are letters and digits, as a ", \ or $ would break the JSON.
+        DOCKER_AUTH_CONFIG: '{"auths":{"${DOCKER_REGISTRY_HOST}:5000":{"username":"${DOCKER_REGISTRY_USER}","password":"${DOCKER_REGISTRY_PASSWORD}"}}}'
+    script:
+        - eval $(ssh-agent -s)
+        - chmod 600 ${PRIVATE_SSH_KEY}
+        - ssh-add ${PRIVATE_SSH_KEY}
+        - mkdir -p ~/.ssh
+        # TODO: this turns off SSH host key checking, so anything that can intercept the connection could pretend to be
+        # the server, and be sent the .env file. Pin the server's host key instead, from an SSH_KNOWN_HOSTS variable.
+        - '[[ -f /.dockerenv ]] && echo -e "Host *\n\tStrictHostKeyChecking no\n\n" > ~/.ssh/config'
+        - scp -P ${SSH_PORT} ${ENV_FILE} ${SSH_USER}@${SSH_HOST}:~/.env
+        - ssh -p ${SSH_PORT} ${SSH_USER}@${SSH_HOST} "chmod 600 ~/.env"
+        - scp -P ${SSH_PORT} docker-compose.yml ${SSH_USER}@${SSH_HOST}:~/docker-compose.yml
+        # Pull the new image before stopping anything, so the site stays up while it downloads. It logs in to the
+        # registry just for the pull, with the password over stdin, so it never appears in a command line on either
+        # machine, and logs out straight after, even if the pull fails, so the password isn't left on the server, where
+        # docker login saves it (only base64 encoded) in ~/.docker/config.json.
+        - IMAGE="${DOCKER_REGISTRY_HOST}:5000/${DOCKER_IMAGE_NAME}:${CI_COMMIT_REF_SLUG}"
+        - printf '%s' "${DOCKER_REGISTRY_PASSWORD}" | ssh -p ${SSH_PORT} ${SSH_USER}@${SSH_HOST} "docker login --username ${DOCKER_REGISTRY_USER} --password-stdin ${DOCKER_REGISTRY_HOST}:5000 && docker pull ${IMAGE}; PULL_STATUS=\$?; docker logout ${DOCKER_REGISTRY_HOST}:5000; exit \$PULL_STATUS"
+        - ssh -p ${SSH_PORT} ${SSH_USER}@${SSH_HOST} "docker tag ${IMAGE} ${DOCKER_IMAGE_NAME}"
+        - ssh -p ${SSH_PORT} ${SSH_USER}@${SSH_HOST} "docker compose down && docker compose up --detach && docker image prune --force --filter 'label=${PRUNE_LABEL}'"
 
 
 deploy-staging:
-  image: php:8.2.27-cli-bookworm
-  stage: deploy
-  environment:
-    name: staging
-  only:
-    - staging
-  tags:
-    - home
-  script: *script
+    extends: .deploy
+    environment:
+        name: staging
+    only:
+        - staging
+    tags:
+        - home
 
 
 deploy-production:
-  image: php:8.2.27-cli-bookworm
-  stage: deploy
-  environment:
-    name: production
-  only:
-    - production
-  script: *script
-  when: manual
+    extends: .deploy
+    environment:
+        name: production
+    only:
+        - production
+    when: manual

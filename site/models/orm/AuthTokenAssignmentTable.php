@@ -1,88 +1,75 @@
 <?php
 
+/*
+ * The auth_token_assignment table: which certificate bundles each reader and certificate creator token may use.
+ * Admin and full read tokens can use every bundle, so they're never assigned any.
+ */
+
 use Programster\PgsqlLib\PgSqlConnection;
-use Programster\PgsqlObjects\Utils;
+use Programster\PgsqlObjects\AbstractUuidTable;
+use Programster\PgsqlObjects\CacheMode;
 
-class AuthTokenAssignmentTable extends \Programster\PgsqlObjects\AbstractTable
+/**
+ * @extends AbstractUuidTable<AuthTokenAssignmentRecord>
+ */
+final class AuthTokenAssignmentTable extends AbstractUuidTable
 {
+    public function getDb() : PgSqlConnection
+    {
+        return SiteSpecific::getDb();
+    }
 
-    public function getObjectClassName(): string
+
+    public function getFieldsThatAllowNull() : array
+    {
+        return [];
+    }
+
+
+    public function getFieldsThatHaveDefaults() : array
+    {
+        return [];
+    }
+
+
+    public function getVirtualFields() : array
+    {
+        return [];
+    }
+
+
+    public function getObjectClassName() : string
     {
         return AuthTokenAssignmentRecord::class;
     }
 
-    public function getDb(): PgSqlConnection
-    {
-        return ServiceLib::getDb();
-    }
 
-    public function getFieldsThatAllowNull(): array
-    {
-        return [];
-    }
-
-    public function getFieldsThatHaveDefaults(): array
-    {
-        return [];
-    }
-
-    public function getTableName(): string
+    public function getTableName() : string
     {
         return "auth_token_assignment";
     }
 
-    public function generateId(): mixed
-    {
-        return Utils::generateUuid();
-    }
 
-    public function isIdGeneratedInDatabase(): bool
+    /**
+     * Whether a token has been assigned a bundle.
+     */
+    public function isAssigned(string $tokenId, string $bundleId) : bool
     {
-        return false;
+        $pairs = ['auth_token_id' => $tokenId, 'certificate_bundle_id' => $bundleId];
+        return (count($this->loadWhereAnd($pairs, CacheMode::IGNORE_CACHE)) > 0);
     }
 
 
     /**
-     * Generates the query what will return the IDs of all of the auth tokens that are assigned to a certificate.
-     * This returns the query, not the result. This is useful for nested queries.
-     * @param string $certificateId
-     * @return string
-     * @throws \Programster\PgsqlLib\Exceptions\ExceptionUnexpectedValueType
+     * Take a bundle away from a token, if it had been assigned it.
+     * @return bool - whether it had been.
      */
-    public function getSelectAuthTokenIdsForCertificateIdQuery(string $certificateId)
+    public function unassign(string $tokenId, string $bundleId) : bool
     {
-        $escapedCertificateId = $this->getDb()->escapeValue($certificateId);
-        $escapedColumnName = $this->getDb()->escapeIdentifier("certificate_bundle_id");
-        return "SELECT auth_token_id FROM {$this->getEscapedTableName()} WHERE {$escapedColumnName} = {$escapedCertificateId}";
-    }
+        $query =
+            "DELETE FROM {$this->getEscapedQualifiedTableName()} "
+            . "WHERE \"auth_token_id\" = \$1 AND \"certificate_bundle_id\" = \$2";
 
-
-    /**
-     * Returns whether the provided certificate is assigned to the provided auth token.
-     * @param string $authTokenId
-     * @param string $certificateId
-     * @return bool
-     * @throws Exception
-     */
-    public function isAssigned(string $authTokenId, string $certificateId) : bool
-    {
-        $wherePairs = ['auth_token_id' => $authTokenId, 'certificate_bundle_id' => $certificateId];
-        $records = $this->loadWhereAnd($wherePairs);
-        return (count($records) > 0);
-    }
-
-
-    /**
-     * Generates the query what will return the IDs of all of the certificatesthat are assigned to an auth token.
-     * This returns the query, not the result. This is useful for nested queries.
-     * @param string $authTokenId
-     * @return string
-     * @throws \Programster\PgsqlLib\Exceptions\ExceptionUnexpectedValueType
-     */
-    public function getSelectCertificateIdsForAuthTokenIdQuery(string $authTokenId)
-    {
-        $escapedAuthTokenId = $this->getDb()->escapeValue($authTokenId);
-        $escapedColumnName = $this->getDb()->escapeIdentifier("auth_token_id");
-        return "SELECT certificate_bundle_id FROM {$this->getEscapedTableName()} WHERE {$escapedColumnName} = {$escapedAuthTokenId}";
+        return ($this->getDb()->query($query, [$tokenId, $bundleId])->getAffectedRowCount() > 0);
     }
 }
