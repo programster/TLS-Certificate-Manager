@@ -198,7 +198,7 @@ A failed request gets the HTTP status that fits (400, 401, 403, 404, 405, 409, o
 body like this:
 
 ```json
-{ "error": { "message": "That certificate bundle does not exist.", "code": 8 } }
+{ "error": { "message": "That certificate bundle does not exist.", "code": -9 } }
 ```
 
 The `code` says which error it was, where several share a status (see `site/enums/ErrorCodeEnum.php`). The main ones
@@ -207,19 +207,19 @@ are:
 | Code | Status | Meaning |
 | --- | --- | --- |
 | -1 | 500 | Something unexpected went wrong. It's logged. |
-| 1 | 404 | There's no such endpoint. |
-| 2 | 405 | The endpoint doesn't accept that method. |
-| 3 | 400 | The body isn't a JSON object. |
-| 4 | 401 | The token's ID or secret is wrong. |
-| 5 | 403 | The token isn't allowed to do that. |
-| 6 | 400 | Required fields are missing. |
-| 7 | 400 | A field is invalid. |
-| 8, 9, 10 | 404 | There's no such certificate bundle, auth token, or assignment. |
-| 11 | 409 | A bundle with that ID already exists. |
-| 12 | 409 | A token with that name already exists. |
-| 13 | 409 | The token has already been given that bundle. |
-| 14 | 400 | That token's level can use every bundle, so it can't be given one. |
-| 21 | 400 | The certificate can't be read, or the private key doesn't match it. |
+| -2 | 404 | There's no such endpoint. |
+| -3 | 405 | The endpoint doesn't accept that method. |
+| -4 | 400 | The body isn't a JSON object. |
+| -5 | 401 | The token's ID or secret is wrong. |
+| -6 | 403 | The token isn't allowed to do that. |
+| -7 | 400 | Required fields are missing. |
+| -8 | 400 | A field is invalid. |
+| -9, -10, -11 | 404 | There's no such certificate bundle, auth token, or assignment. |
+| -12 | 409 | A bundle with that ID already exists. |
+| -13 | 409 | A token with that name already exists. |
+| -14 | 409 | The token has already been given that bundle. |
+| -15 | 400 | That token's level can use every bundle, so it can't be given one. |
+| -22 | 400 | The certificate can't be read, or the private key doesn't match it. |
 
 ## Upgrading from the old version
 
