@@ -29,4 +29,5 @@ enum ErrorCodeEnum : int
     case ADMIN_EXISTS = 19;
     case CANNOT_DELETE_ADMIN = 20;
     case INVALID_CERTIFICATE = 21;
+    case EMAIL_ADDRESS_TAKEN = 22;
 }

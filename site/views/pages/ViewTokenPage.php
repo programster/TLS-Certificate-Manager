@@ -73,8 +73,8 @@ final class ViewTokenPage extends AbstractView
             <p class="muted">It hasn't been given any yet.</p>
         <?php } else { ?>
             <div class="table-wrap">
-                <table class="table">
-                    <thead><tr><th>Name</th><th></th></tr></thead>
+                <table class="table" data-sortable>
+                    <thead><tr><th data-sort="text">Name</th><th></th></tr></thead>
                     <tbody>
                         <?php foreach ($this->m_assignedBundles as $bundle) { ?>
                             <?php $bundleId = htmlspecialchars((string) $bundle->getId()); ?>
@@ -121,7 +121,7 @@ final class ViewTokenPage extends AbstractView
         </form>
     </div>
 </section>
-<script type="module" src="/js/ConfirmPage.js"></script>
+<script type="module" src="/js/TokenPage.js"></script>
 <?php
     }
 }

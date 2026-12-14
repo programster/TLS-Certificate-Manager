@@ -89,7 +89,11 @@ final class ViewNewTokenPage extends AbstractView
                 <?php if (count($this->m_bundles) === 0) { ?>
                     <p class="muted">There are no certificate bundles yet.</p>
                 <?php } else { ?>
-                    <div class="check-list">
+                    <label class="check check-all">
+                        <input type="checkbox" data-select-all="bundles">
+                        <span>All of them</span>
+                    </label>
+                    <div class="check-list" data-select-all-list="bundles">
                         <?php foreach ($this->m_bundles as $bundle) { ?>
                             <?php $bundleId = (string) $bundle->getId(); ?>
                             <label class="check">

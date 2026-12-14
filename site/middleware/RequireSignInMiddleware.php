@@ -2,10 +2,10 @@
 
 /*
  * Requires an administrator to be signed in for every page and form of the web interface, other than signing in
- * itself. The API (/api/...) is left alone, as it uses auth tokens instead (see MiddlewareTokenAuth). A browser that
- * isn't signed in is sent to the sign-in page, which brings it back afterwards. For a signed-in browser, it loads the
- * administrator, and passes them on in the request (see SignedInAdmin), so a deleted administrator's session ends at
- * once.
+ * itself, and resetting a forgotten password. The API (/api/...) is left alone, as it uses auth tokens instead (see
+ * MiddlewareTokenAuth). A browser that isn't signed in is sent to the sign-in page, which brings it back afterwards.
+ * For a signed-in browser, it loads the administrator, and passes them on in the request (see SignedInAdmin), so a
+ * deleted administrator's session ends at once, as does one that signed in before their password last changed.
  */
 
 use Programster\PgsqlObjects\Exceptions\ExceptionNoSuchIdException;
@@ -18,7 +18,7 @@ use Psr\Http\Server\RequestHandlerInterface;
 final readonly class RequireSignInMiddleware implements MiddlewareInterface
 {
     # The paths that work without signing in: exactly these, or anything under them.
-    private const array OPEN_PATHS = ['/sign-in', '/api'];
+    private const array OPEN_PATHS = ['/sign-in', '/forgot-password', '/reset-password', '/api'];
 
     private ResponseFactoryInterface $m_responseFactory;
 
@@ -48,7 +48,16 @@ final readonly class RequireSignInMiddleware implements MiddlewareInterface
             try
             {
                 $account = AdminAccountTable::getInstance()->load(AdminSession::getAdminId($request));
-                $response = $handler->handle(SignedInAdmin::addToRequest($request, $account));
+
+                if (AdminSession::getSignedInAt($request) < $account->getPasswordChangedAt())
+                {
+                    AdminSession::signOut($request);
+                    $response = $this->createSignInRedirect($request);
+                }
+                else
+                {
+                    $response = $handler->handle(SignedInAdmin::addToRequest($request, $account));
+                }
             }
             catch (ExceptionNoSuchIdException)
             {

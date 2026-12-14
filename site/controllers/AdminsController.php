@@ -2,7 +2,7 @@
 
 /*
  * The web interface's page and forms for administrators: listing them, adding one, deleting one, and changing your
- * own password. An administrator can't delete themselves, so there's always at least one left.
+ * own password or email address. An administrator can't delete themselves, so there's always at least one left.
  */
 
 use Programster\Http\HttpCode;
@@ -30,10 +30,15 @@ final class AdminsController extends AbstractSlimController
             return (new self($request, $response, $args))->handleChangePassword();
         };
 
+        $changeEmail = function (ServerRequestInterface $request, ResponseInterface $response, array $args) {
+            return (new self($request, $response, $args))->handleChangeEmail();
+        };
+
         $app->get('/admins', $listAdmins);
         $app->post('/admins', $addAdmin);
         $app->post('/admins/{id:' . self::UUID_PATTERN . '}/delete', $deleteAdmin);
         $app->post('/admins/password', $changePassword);
+        $app->post('/admins/email', $changeEmail);
     }
 
 
@@ -51,7 +56,9 @@ final class AdminsController extends AbstractSlimController
         {
             $username = new AdminUsername(self::readTextField($body, 'username'));
             $password = new NewAdminPassword(is_string($body['password'] ?? null) ? $body['password'] : "");
-            $account = AdminAccountRecord::createNew($username, $password);
+            $emailValue = trim(is_string($body['email'] ?? null) ? $body['email'] : "");
+            $email = ($emailValue === "") ? null : new EmailAddress($emailValue);
+            $account = AdminAccountRecord::createNew($username, $password, $email);
             $this->log("Added the administrator {$account->getUsername()}.", $account);
             $message = "Added {$account->getUsername()}.";
             $response = $this->createRedirectWithFlash("/admins", FlashToneEnum::SUCCESS, $message);
@@ -109,6 +116,10 @@ final class AdminsController extends AbstractSlimController
             AdminAccountTable::getInstance()->loadUsingCredentials($admin->getUsername(), $currentPassword);
             $newPassword = is_string($body['new_password'] ?? null) ? $body['new_password'] : "";
             $admin->changePassword(new NewAdminPassword($newPassword));
+
+            # Changing it signs out every browser that signed in before (see RequireSignInMiddleware), so this one is
+            # signed in again, under a new session.
+            AdminSession::signIn($this->m_request, $admin);
             $this->log("{$admin->getUsername()} changed their password.", $admin);
             $response = $this->createRedirectWithFlash("/admins", FlashToneEnum::SUCCESS, "Changed your password.");
         }
@@ -126,10 +137,58 @@ final class AdminsController extends AbstractSlimController
     }
 
 
+    /**
+     * Change or remove your own email address, which needs your password, so whoever gets hold of a signed-in browser
+     * can't have your password reset links sent to them.
+     */
+    private function handleChangeEmail() : ResponseInterface
+    {
+        $body = $this->readBody();
+        $admin = SignedInAdmin::getFromRequest($this->m_request);
+        $currentPassword = is_string($body['current_password'] ?? null) ? $body['current_password'] : "";
+        $emailValue = trim(is_string($body['email'] ?? null) ? $body['email'] : "");
+
+        try
+        {
+            AdminAccountTable::getInstance()->loadUsingCredentials($admin->getUsername(), $currentPassword);
+
+            if ($emailValue === "")
+            {
+                $admin->removeEmailAddress();
+                $message = "Removed your email address.";
+            }
+            else
+            {
+                $admin->changeEmailAddress(new EmailAddress($emailValue));
+                $message = "Changed your email address.";
+            }
+
+            $this->log("{$admin->getUsername()} changed their email address.", $admin);
+            $response = $this->createRedirectWithFlash("/admins", FlashToneEnum::SUCCESS, $message);
+        }
+        catch (ExceptionWrongCredentials)
+        {
+            $message = "Your password isn't right, so your email address wasn't changed.";
+            $response = $this->createAdminsPageResponse($message, HttpCode::BAD_REQUEST);
+        }
+        catch (InvalidArgumentException $exception)
+        {
+            $response = $this->createAdminsPageResponse($exception->getMessage(), HttpCode::BAD_REQUEST);
+        }
+        catch (ExceptionConflict $exception)
+        {
+            $response = $this->createAdminsPageResponse($exception->getMessage(), $exception->getHttpCode());
+        }
+
+        return $response;
+    }
+
+
     private function createAdminsPageResponse(string $error, HttpCode $httpCode) : ResponseInterface
     {
         $admins = AdminAccountTable::getInstance()->loadAllByUsername();
-        $page = new ViewAdminsPage($admins, SignedInAdmin::getFromRequest($this->m_request), $error);
+        $canSendEmail = SiteEmail::isSetUp();
+        $page = new ViewAdminsPage($admins, SignedInAdmin::getFromRequest($this->m_request), $error, $canSendEmail);
         return $this->createPageResponse($page, "Administrators", $httpCode);
     }
 

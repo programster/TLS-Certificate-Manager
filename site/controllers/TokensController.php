@@ -56,7 +56,7 @@ final class TokensController extends AbstractSlimController
     private function handleListPage() : ResponseInterface
     {
         $overviews = AuthTokenTable::getInstance()->loadAllOverviews();
-        $page = new ViewTokensPage($overviews, SiteSpecific::getConfig()->getAdminToken());
+        $page = new ViewTokensPage($overviews);
         return $this->createPageResponse($page, "Auth tokens");
     }
 

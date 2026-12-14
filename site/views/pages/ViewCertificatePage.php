@@ -73,8 +73,15 @@ final class ViewCertificatePage extends AbstractView
             <p class="muted">No reader or certificate creator tokens have been given it.</p>
         <?php } else { ?>
             <div class="table-wrap">
-                <table class="table">
-                    <thead><tr><th>Name</th><th>Level</th><th>Last used</th><th></th></tr></thead>
+                <table class="table" data-sortable>
+                    <thead>
+                        <tr>
+                            <th data-sort="text">Name</th>
+                            <th data-sort="text">Level</th>
+                            <th data-sort="number">Last used</th>
+                            <th></th>
+                        </tr>
+                    </thead>
                     <tbody>
                         <?php foreach ($this->m_assignedTokens as $token) { ?>
                             <?php
@@ -84,7 +91,9 @@ final class ViewCertificatePage extends AbstractView
                             <tr>
                                 <td><a href="/tokens/<?= $tokenId; ?>"><?= $tokenName; ?></a></td>
                                 <td><?= new ViewTokenLevelBadgePartial($token->getLevel()); ?></td>
-                                <td><?= new ViewLastUsedPartial($token); ?></td>
+                                <td data-sort-value="<?= $token->getLastUsedAt() ?? ""; ?>">
+                                    <?= new ViewLastUsedPartial($token); ?>
+                                </td>
                                 <td>
                                     <form method="post" action="<?= $path; ?>/tokens/<?= $tokenId; ?>/remove">
                                         <button type="submit" class="btn btn-sm btn-danger-outline">Remove</button>
@@ -145,7 +154,7 @@ final class ViewCertificatePage extends AbstractView
         </form>
     </div>
 </section>
-<script type="module" src="/js/ConfirmPage.js"></script>
+<script type="module" src="/js/CertificatePage.js"></script>
 <?php
     }
 }

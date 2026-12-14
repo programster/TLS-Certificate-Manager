@@ -4,7 +4,7 @@
  * Checks the auth token an API request was sent with, in HTTP basic auth: the token's ID as the username, and its
  * secret as the password, exactly as it was given out. A token's secret starts with its level (see TokenSecretLib),
  * unless it was made before they did, when the API gave it out base64-encoded, and only the decoded secret was
- * hashed. The admin token set in the environment has its secret checked as it is (see EnvironmentAdminToken).
+ * hashed.
  *
  * A token ID that doesn't exist still has a secret checked against it, so the check takes as long either way, and how
  * long it takes can't reveal which token IDs exist.
@@ -23,23 +23,7 @@ final class ApiTokenAuthenticator
     public static function authenticate(ServerRequestInterface $request) : ApiCaller
     {
         [$tokenId, $secret] = self::readCredentials($request);
-        $environmentToken = SiteSpecific::getConfig()->getAdminToken();
-
-        if ($environmentToken->hasId($tokenId))
-        {
-            if (!$environmentToken->isSecretCorrect($secret))
-            {
-                throw new ExceptionAuthenticationFailed();
-            }
-
-            $caller = ApiCaller::createForEnvironmentToken($environmentToken);
-        }
-        else
-        {
-            $caller = ApiCaller::createForAuthToken(self::authenticateDatabaseToken($tokenId, $secret));
-        }
-
-        return $caller;
+        return ApiCaller::createUsingAuthToken(self::authenticateDatabaseToken($tokenId, $secret));
     }
 
 

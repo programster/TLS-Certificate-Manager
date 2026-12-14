@@ -24,7 +24,7 @@ final class AdminAccountTable extends AbstractUuidTable
 
     public function getFieldsThatAllowNull() : array
     {
-        return [];
+        return ["email"];
     }
 
 
@@ -87,6 +87,25 @@ final class AdminAccountTable extends AbstractUuidTable
         }
 
         return $account;
+    }
+
+
+    /**
+     * Load the administrator with an email address, whatever its case.
+     * @throws ExceptionNotFound - if there isn't one.
+     */
+    public function loadUsingEmailAddress(EmailAddress $email) : AdminAccountRecord
+    {
+        $query = 'SELECT "id" FROM "admin_account" WHERE lower("email") = lower($1)';
+        $rows = $this->getDb()->query($query, [$email->toString()])->getRows();
+        $id = $rows[0]['id'] ?? null;
+
+        if (!is_string($id))
+        {
+            throw new ExceptionNotFound("No administrator has that email address.", ErrorCodeEnum::NO_SUCH_ADMIN);
+        }
+
+        return $this->load($id);
     }
 
 

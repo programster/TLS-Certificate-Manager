@@ -1,8 +1,9 @@
 /*
  * The site's styles: a small design system of its own, with no framework. Colours, sizes and spacing are design tokens
- * (custom properties) at the top, with a light and a dark theme that follow the operating system's. The components
- * below are named after what they are (e.g. .btn, .badge, .table), and only use the tokens, so the themes only
- * have to change the tokens. Everything is styled from here, so the Content Security Policy can forbid inline styles.
+ * (custom properties) at the top, with a light and a dark theme that follow the operating system's, unless one is
+ * chosen with the theme toggle. The components below are named after what they are (e.g. .btn, .badge, .table), and
+ * only use the tokens, so the themes only have to change the tokens. Everything is styled from here, so the Content
+ * Security Policy can forbid inline styles.
  */
 
 
@@ -33,57 +34,43 @@
 
     --sidebar-width: 216px;
 
-    /* Light theme. */
-    --bg: #f6f7f9;
-    --surface: #ffffff;
-    --surface-raised: #ffffff;
-    --surface-hover: #f1f3f6;
-    --border: #e1e4e8;
-    --border-strong: #c9ced6;
-    --text: #1c2128;
-    --text-muted: #5b6573;
-    --text-faint: #8a94a3;
-    --sidebar-bg: #ffffff;
-    --shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
-    --shadow-raised: 0 8px 24px rgba(15, 23, 42, 0.14);
+    /* Each colour is light-dark(<light theme's>, <dark theme's>), and which is used follows color-scheme: the
+       browser's own setting, unless one has been chosen with the theme toggle (see below). */
+    --bg: light-dark(#f6f7f9, #0d1117);
+    --surface: light-dark(#ffffff, #151b23);
+    --surface-raised: light-dark(#ffffff, #1c232d);
+    --surface-hover: light-dark(#f1f3f6, #1f2731);
+    --border: light-dark(#e1e4e8, #2a313c);
+    --border-strong: light-dark(#c9ced6, #3d4653);
+    --text: light-dark(#1c2128, #e6edf3);
+    --text-muted: light-dark(#5b6573, #9aa5b1);
+    --text-faint: light-dark(#8a94a3, #6e7781);
+    --sidebar-bg: light-dark(#ffffff, #10151c);
+    --shadow: 0 1px 2px light-dark(rgba(15, 23, 42, 0.06), rgba(0, 0, 0, 0.4)),
+        0 1px 3px light-dark(rgba(15, 23, 42, 0.04), transparent);
+    --shadow-raised: 0 8px 24px light-dark(rgba(15, 23, 42, 0.14), transparent),
+        0 12px 32px light-dark(transparent, rgba(0, 0, 0, 0.55));
 
-    --accent: #4f46e5;
-    --accent-hover: #4338ca;
-    --accent-text: #ffffff;
-    --success: #1a7f37;
-    --danger: #cf222e;
-    --danger-hover: #a40e26;
-    --warning: #9a6700;
-    --info: #0969da;
-    --neutral: #6e7781;
+    --accent: light-dark(#4f46e5, #818cf8);
+    --accent-hover: light-dark(#4338ca, #a5b4fc);
+    --accent-text: light-dark(#ffffff, #0d1117);
+    --success: light-dark(#1a7f37, #3fb950);
+    --danger: light-dark(#cf222e, #f85149);
+    --danger-hover: light-dark(#a40e26, #ff7b72);
+    --warning: light-dark(#9a6700, #d29922);
+    --info: light-dark(#0969da, #58a6ff);
+    --neutral: light-dark(#6e7781, #8b949e);
     --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
-@media (prefers-color-scheme: dark) {
-    :root {
-        --bg: #0d1117;
-        --surface: #151b23;
-        --surface-raised: #1c232d;
-        --surface-hover: #1f2731;
-        --border: #2a313c;
-        --border-strong: #3d4653;
-        --text: #e6edf3;
-        --text-muted: #9aa5b1;
-        --text-faint: #6e7781;
-        --sidebar-bg: #10151c;
-        --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
-        --shadow-raised: 0 12px 32px rgba(0, 0, 0, 0.55);
+/* The theme chosen with the theme toggle (see ViewThemeTogglePartial), which the server puts in the <html> element's
+   data-theme, rather than the browser's own setting. */
+:root[data-theme="light"] {
+    color-scheme: light;
+}
 
-        --accent: #818cf8;
-        --accent-hover: #a5b4fc;
-        --accent-text: #0d1117;
-        --success: #3fb950;
-        --danger: #f85149;
-        --danger-hover: #ff7b72;
-        --warning: #d29922;
-        --info: #58a6ff;
-        --neutral: #8b949e;
-    }
+:root[data-theme="dark"] {
+    color-scheme: dark;
 }
 
 
@@ -506,13 +493,68 @@ pre.code-block {
     width: 100%;
 }
 
-.sidebar-sign-out {
+.sidebar-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
     margin-top: auto;
     padding: var(--space-2) var(--space-3) 0;
 }
 
-.sidebar-sign-out + .sidebar-footer {
+.sidebar-actions + .sidebar-footer {
     margin-top: var(--space-2);
+}
+
+.signed-out-theme-toggle {
+    position: fixed;
+    top: var(--space-4);
+    right: var(--space-4);
+}
+
+/* The button that switches between the light and dark themes (see ViewThemeTogglePartial): a sun in the dark theme,
+   and a moon in the light one, whether the theme was chosen or follows the browser. */
+.theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+.theme-toggle:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+}
+
+.theme-toggle:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
+.theme-icon-sun,
+:root[data-theme="dark"] .theme-icon-moon {
+    display: none;
+}
+
+:root[data-theme="dark"] .theme-icon-sun {
+    display: block;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .theme-icon-sun {
+        display: block;
+    }
+
+    :root:not([data-theme="light"]) .theme-icon-moon {
+        display: none;
+    }
 }
 
 
@@ -900,7 +942,8 @@ input[type="radio"] {
     white-space: nowrap;
 }
 
-/* A column heading that sorts the table by its column when clicked, with an arrow saying which way it's sorted. */
+/* A column heading that sorts the table by its column when clicked (see SortableTable.ts), with arrows on its left:
+   faint ones when it isn't sorted by, and one saying which way when it is. */
 .sort-button {
     display: inline-flex;
     align-items: center;
@@ -919,28 +962,28 @@ input[type="radio"] {
     color: var(--text);
 }
 
-.sort-button::after {
+.sort-button::before {
     content: "\2195";
     width: 1em;
-    opacity: 0;
+    opacity: 0.35;
     text-align: center;
 }
 
-.sort-button:hover::after {
-    opacity: 0.5;
+.sort-button:hover::before {
+    opacity: 0.7;
 }
 
-.sort-button.is-ascending::after,
-.sort-button.is-descending::after {
+.sort-button.is-ascending::before,
+.sort-button.is-descending::before {
     color: var(--accent);
     opacity: 1;
 }
 
-.sort-button.is-ascending::after {
+.sort-button.is-ascending::before {
     content: "\25B2";
 }
 
-.sort-button.is-descending::after {
+.sort-button.is-descending::before {
     content: "\25BC";
 }
 
@@ -1088,6 +1131,13 @@ input[type="radio"] {
 }
 
 /* A list of checkboxes, e.g. which certificate bundles a new token may use. */
+/* The checkbox that ticks every one in the list below it (see SelectAllCheckbox.ts). */
+.check-all {
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--border);
+    font-weight: 600;
+}
+
 .check-list {
     display: grid;
     gap: var(--space-2);

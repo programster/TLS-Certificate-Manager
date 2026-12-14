@@ -6,17 +6,30 @@
  * message naming it, rather than failing later.
  */
 
+use Programster\Phpmailer\SecurityProtocol;
+
 final readonly class Config
 {
+    # The settings that only matter for sending email, which need SMTP_HOST, so they can't be set on their own.
+    private const array EMAIL_SETTING_NAMES = [
+        "SMTP_PORT",
+        "SMTP_USER",
+        "SMTP_PASSWORD",
+        "SMTP_SECURITY",
+        "EMAIL_FROM_ADDRESS",
+        "EMAIL_FROM_NAME",
+        "SITE_URL",
+    ];
+
     private EnvironmentEnum $m_environment;
     private string $m_dbHost;
     private int $m_dbPort;
     private string $m_dbName;
     private string $m_dbUser;
     private string $m_dbPassword;
-    private EnvironmentAdminToken $m_adminToken;
     private ProxyModeEnum $m_proxyMode;
     private IpRangeCollection $m_trustedProxies;
+    private ?EmailSettings $m_emailSettings;
 
 
     /**
@@ -32,14 +45,15 @@ final readonly class Config
      *
      * @param string $dbPassword - that user's password.
      *
-     * @param EnvironmentAdminToken $adminToken - the admin auth token that works without being in the database.
-     *
      * @param ProxyModeEnum $proxyMode - how requests reach the site, which decides which header says the address a
      * request really came from.
      *
      * @param IpRangeCollection $trustedProxies - the reverse proxies in front of the site, whose header is believed.
      * A request from anywhere else is taken to come from its own address, whatever its headers say, so a client can't
      * pretend to be somewhere else. It must be empty with ProxyModeEnum::NONE, and can't be with any other mode.
+     *
+     * @param EmailSettings|null $emailSettings - how to send email, or null if the site can't, in which case
+     * administrators can't reset a forgotten password by email.
      *
      * @throws RuntimeException - if a database setting is empty, the port isn't one, or the trusted proxies don't suit
      * the proxy mode.
@@ -51,9 +65,9 @@ final readonly class Config
         string $dbName,
         string $dbUser,
         string $dbPassword,
-        EnvironmentAdminToken $adminToken,
         ProxyModeEnum $proxyMode,
-        IpRangeCollection $trustedProxies
+        IpRangeCollection $trustedProxies,
+        ?EmailSettings $emailSettings
     )
     {
         $databaseSettings = [
@@ -97,9 +111,9 @@ final readonly class Config
         $this->m_dbName = $dbName;
         $this->m_dbUser = $dbUser;
         $this->m_dbPassword = $dbPassword;
-        $this->m_adminToken = $adminToken;
         $this->m_proxyMode = $proxyMode;
         $this->m_trustedProxies = $trustedProxies;
+        $this->m_emailSettings = $emailSettings;
     }
 
 
@@ -119,13 +133,6 @@ final readonly class Config
             throw new RuntimeException($message);
         }
 
-        $adminTokenHash = base64_decode(self::readRequired("ADMIN_AUTH_TOKEN_HASH"), true);
-
-        if ($adminTokenHash === false)
-        {
-            throw new RuntimeException("ADMIN_AUTH_TOKEN_HASH must be base64 (see .env.example).");
-        }
-
         return new self(
             $environment,
             self::readRequired("DB_HOST"),
@@ -133,10 +140,34 @@ final readonly class Config
             self::readRequired("DB_NAME"),
             self::readRequired("DB_USER"),
             self::readRequired("DB_PASSWORD"),
-            new EnvironmentAdminToken(self::readRequired("ADMIN_AUTH_TOKEN_ID"), $adminTokenHash),
             self::readProxyMode(),
-            self::readTrustedProxies()
+            self::readTrustedProxies(),
+            self::readEmailSettings()
         );
+    }
+
+
+    /**
+     * Whether the site can send email, so administrators can reset a forgotten password.
+     */
+    public function hasEmailSettings() : bool
+    {
+        return ($this->m_emailSettings !== null);
+    }
+
+
+    /**
+     * How the site sends email.
+     * @throws LogicException - if it can't, which hasEmailSettings() should have been asked first.
+     */
+    public function getEmailSettings() : EmailSettings
+    {
+        if ($this->m_emailSettings === null)
+        {
+            throw new LogicException("Sending email isn't set up, as SMTP_HOST isn't set.");
+        }
+
+        return $this->m_emailSettings;
     }
 
 
@@ -241,6 +272,96 @@ final readonly class Config
     }
 
 
+    /**
+     * Read the email settings, which are only needed when SMTP_HOST is set. Then SMTP_USER, SMTP_PASSWORD,
+     * EMAIL_FROM_ADDRESS and SITE_URL are needed too, while SMTP_PORT is 587, SMTP_SECURITY "tls" and EMAIL_FROM_NAME
+     * "TLS Certificate Manager" if they're left out. An empty setting is the same as one that isn't set.
+     *
+     * @return EmailSettings|null - the settings, or null if SMTP_HOST isn't set.
+     *
+     * @throws RuntimeException - if a setting is missing or invalid, or is set without SMTP_HOST, so it would do
+     * nothing.
+     */
+    private static function readEmailSettings() : ?EmailSettings
+    {
+        $smtpHost = self::readOptional("SMTP_HOST");
+
+        if ($smtpHost === "")
+        {
+            $settings = null;
+
+            foreach (self::EMAIL_SETTING_NAMES as $name)
+            {
+                if (self::readOptional($name) !== "")
+                {
+                    $message = "{$name} has no effect without SMTP_HOST, so set SMTP_HOST or remove it.";
+                    throw new RuntimeException($message);
+                }
+            }
+        }
+        else
+        {
+            $portValue = self::readOptional("SMTP_PORT");
+
+            if ($portValue !== "" && !ctype_digit($portValue))
+            {
+                throw new RuntimeException("SMTP_PORT must be a whole number, not " . json_encode($portValue) . ".");
+            }
+
+            $securityValue = strtolower(self::readOptional("SMTP_SECURITY"));
+            $security = ($securityValue === "") ? SecurityProtocol::TLS : SecurityProtocol::tryFrom($securityValue);
+
+            if ($security === null)
+            {
+                $validValues = implode("\", \"", array_column(SecurityProtocol::cases(), "value"));
+                $message = "SMTP_SECURITY must be \"{$validValues}\", not " . json_encode($securityValue) . ".";
+                throw new RuntimeException($message);
+            }
+
+            try
+            {
+                $fromAddress = new EmailAddress(self::readRequired("EMAIL_FROM_ADDRESS"));
+            }
+            catch (InvalidArgumentException $exception)
+            {
+                throw new RuntimeException("EMAIL_FROM_ADDRESS: {$exception->getMessage()}", 0, $exception);
+            }
+
+            $fromName = self::readOptional("EMAIL_FROM_NAME");
+
+            try
+            {
+                $settings = new EmailSettings(
+                    $smtpHost,
+                    ($portValue === "") ? 587 : (int) $portValue,
+                    self::readRequired("SMTP_USER"),
+                    self::readRequired("SMTP_PASSWORD"),
+                    $security,
+                    $fromAddress,
+                    ($fromName === "") ? "TLS Certificate Manager" : $fromName,
+                    self::readRequired("SITE_URL")
+                );
+            }
+            catch (InvalidArgumentException $exception)
+            {
+                throw new RuntimeException($exception->getMessage(), 0, $exception);
+            }
+        }
+
+        return $settings;
+    }
+
+
+    /**
+     * Read a setting that may be left out, with the spaces around it removed: "" if it isn't set.
+     */
+    private static function readOptional(string $name) : string
+    {
+        $value = $_ENV[$name] ?? "";
+        return trim(is_string($value) ? $value : "");
+    }
+
+
     # Accessors
     public function getEnvironment() : EnvironmentEnum { return $this->m_environment; }
     public function getDbHost() : string { return $this->m_dbHost; }
@@ -248,7 +369,6 @@ final readonly class Config
     public function getDbName() : string { return $this->m_dbName; }
     public function getDbUser() : string { return $this->m_dbUser; }
     public function getDbPassword() : string { return $this->m_dbPassword; }
-    public function getAdminToken() : EnvironmentAdminToken { return $this->m_adminToken; }
     public function getProxyMode() : ProxyModeEnum { return $this->m_proxyMode; }
     public function getTrustedProxies() : IpRangeCollection { return $this->m_trustedProxies; }
 }

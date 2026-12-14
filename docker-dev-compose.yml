@@ -22,10 +22,16 @@ services:
     environment:
       - ENVIRONMENT
       - SSL_ENABLED
-      - ADMIN_AUTH_TOKEN_ID
-      - ADMIN_AUTH_TOKEN_HASH
       - PROXY_MODE
       - TRUSTED_PROXIES
+      - SMTP_HOST
+      - SMTP_PORT
+      - SMTP_USER
+      - SMTP_PASSWORD
+      - SMTP_SECURITY
+      - EMAIL_FROM_ADDRESS
+      - EMAIL_FROM_NAME
+      - SITE_URL
       - DB_NAME
       - DB_USER
       - DB_PASSWORD

@@ -35,7 +35,7 @@ with a tag for each version.
 
 1. Copy `docker-compose.yml` and `.env.example` from this repository into a folder of their own, and set the
    version you want in `docker-compose.yml`'s image. Copy `.env.example` to `.env`, and fill it in. Keep it private,
-   as it holds the database's password:
+   as it holds the database's and SMTP server's passwords:
 
    ```bash
    cp .env.example .env
@@ -46,23 +46,7 @@ with a tag for each version.
    `ssl/fullchain.pem`, and its private key in `ssl/private.pem`. If they're missing, it makes a self-signed
    certificate instead.
 
-3. Make the environment admin token: an auth token that can do anything through the API, which is set in `.env`
-   rather than stored in the database. Give it an ID:
-
-   ```bash
-   cat /proc/sys/kernel/random/uuid
-   ```
-
-   Put that in `ADMIN_AUTH_TOKEN_ID`. Then have the image make its secret:
-
-   ```bash
-   docker run --rm programster/tls-certificate-manager:3.0.0-alpha1 php scripts/hash-admin-token.php
-   ```
-
-   Keep the secret it prints somewhere safe (e.g. a password manager), and put the `ADMIN_AUTH_TOKEN_HASH` it prints
-   in `.env`. Only the hash is kept, so the secret can't be recovered from it. Both settings are required.
-
-4. Start it:
+3. Start it:
 
    ```bash
    docker compose up --detach
@@ -70,12 +54,15 @@ with a tag for each version.
 
    It creates and updates the database's tables itself, each time it starts.
 
-5. Create the first administrator, who can then add the others in the web interface. It asks for the username and
-   password:
+4. Create the first administrator, who can then add the others in the web interface. It asks for the username, the
+   password, and an email address for password resets, which can be left out:
 
    ```bash
    docker exec --interactive --tty tls-certificate-manager php /var/www/site/scripts/create-admin.php
    ```
+
+5. Sign in to the web interface, and create the auth tokens on its **Auth tokens** page, e.g. a certificate creator
+   token for the renewal tool, and a reader or full reader token for each service that fetches certificates.
 
 To upgrade, change the image's version in `docker-compose.yml`, read the new version's upgrade notes, and run
 `docker compose pull && docker compose up --detach`.
@@ -83,7 +70,17 @@ To upgrade, change the image's version in `docker-compose.yml`, read the new ver
 ## The web interface
 
 Sign in at the site's address with an administrator's account. After 5 failed sign-ins from one address in 15 minutes,
-that address has to wait before trying again. Sign-ins expire after 2 hours without a request, and 12 hours at most.
+that address has to wait before trying again. Sign-ins expire after 2 hours without a request, and 12 hours at most,
+and as soon as the administrator's password changes.
+
+An administrator who has given an email address can reset a forgotten password, from the sign-in page's **Forgot your
+password?** link, once the site can send email. It emails them
+a link that works once, for an hour. The page says the same whether or not the address is an administrator's, so it
+can't be used to find out whose it is. Each address can ask 5 times an hour, and each administrator can be sent 3 links
+an hour.
+
+The light and dark themes follow your browser's setting, unless you choose one with the sun and moon button, which is
+remembered in a cookie. Click a table's column headings to sort it by that column.
 
 - **Dashboard:** the counts of bundles and tokens, and the bundles that need attention, such as one that expires within
   21 days (and so may have failed to renew), has expired, or whose private key doesn't match its certificate.
@@ -94,7 +91,12 @@ that address has to wait before trying again. Sign-ins expire after 2 hours with
 - **Auth tokens:** every token, its level, the number of bundles it can use and when it was last used. Create a token,
   choose the bundles it can use, and revoke it when it's no longer needed. A token's secret is shown once, when it's
   created, as only a hash of it is kept, so if it's lost, create a new token and revoke the old one.
-- **Administrators:** add or remove administrators, and change your own password.
+- **Administrators:** add or remove administrators, and change your own password, or the email address your password
+  reset links are sent to (which asks for your password).
+- **Settings:** how the site sends email, for password reset links: the SMTP server, its username and password (which
+  is never shown again), who the emails are from, and the site's address, which the links point to. Send a test email
+  to check them. They can also be set in `.env` (`SMTP_HOST` and the rest, in `.env.example`), but the ones saved on
+  this page override those, and removing them here goes back to `.env`'s.
 - **Logs:** what the site has logged, such as sign-ins, changes and errors, filtered by level, time and text. Logs are
   kept for 90 days.
 
@@ -226,8 +228,13 @@ differences are that errors which used to be a 500 now get the status that fits,
 certificate creator token can now delete the bundles it's been given, as this README always said (the old code only
 let admin tokens delete them).
 
-- The existing `.env` still works. `PROXY_MODE` and `TRUSTED_PROXIES` are new and optional: set them if the site is
-  behind a reverse proxy, so failed sign-ins are counted against the visitor's address rather than the proxy's.
+- The environment admin token (`ADMIN_AUTH_TOKEN_ID` and `ADMIN_AUTH_TOKEN_HASH`) has gone: every token is now in
+  the database, and managed on the web interface's **Auth tokens** page. Before upgrading, create a token in the web
+  interface for anything that uses the environment admin token, as it stops working. The two settings can then be
+  removed from `.env`, and are ignored if they're left.
+- `PROXY_MODE` and `TRUSTED_PROXIES` are new and optional: set them if the site is behind a reverse proxy, so failed
+  sign-ins are counted against the visitor's address rather than the proxy's. The email settings (`SMTP_HOST` and the
+  rest) are new and optional too, as they can be set on the Settings page instead.
 - The database's tables are updated when the new image starts. Existing bundles and tokens are kept.
 - The database's image is now `postgres:16-trixie`, rather than `postgres:16.4-bullseye`: the same major version, so
   the data is used as it is, but with a newer version of the C library, which can sort some text differently. After
@@ -246,9 +253,8 @@ let admin tokens delete them).
 
   (With your `DB_NAME`, if it's different.)
 - Create the first administrator (see [Installing](#installing)), to use the web interface.
-- New tokens' secrets start with their level (see [The API](#the-api)). Existing tokens, and the existing environment
-  admin token, keep working as they are. To give a token a secret that shows its level, create a new one and revoke
-  the old one.
+- New tokens' secrets start with their level (see [The API](#the-api)). Existing tokens keep working as they are. To
+  give a token a secret that shows its level, create a new one and revoke the old one.
 
 ## Development
 

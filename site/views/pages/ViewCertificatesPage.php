@@ -33,6 +33,7 @@ final class ViewCertificatesPage extends AbstractView
     <p class="muted">There are no certificate bundles yet.</p>
 <?php } else { ?>
     <?= new ViewBundleTablePartial($this->m_overviews, $this->m_now); ?>
+    <script type="module" src="/js/CertificatesPage.js"></script>
 <?php } ?>
 <?php
     }

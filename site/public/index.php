@@ -37,6 +37,8 @@ AdminsController::registerRoutes($app);
 CertificatesController::registerRoutes($app);
 DashboardController::registerRoutes($app);
 LogController::registerRoutes($app);
+PasswordResetController::registerRoutes($app);
+SettingsController::registerRoutes($app);
 SignInController::registerRoutes($app);
 TokensController::registerRoutes($app);
 

@@ -46,11 +46,14 @@ final class ViewSidebarPartial extends AbstractView
             </li>
         <?php } ?>
     </ul>
-    <form class="sidebar-sign-out" method="post" action="/sign-out">
-        <button type="submit" class="btn btn-sm">
-            Sign out <?= htmlspecialchars($this->m_admin->getUsername()); ?>
-        </button>
-    </form>
+    <div class="sidebar-actions">
+        <form method="post" action="/sign-out">
+            <button type="submit" class="btn btn-sm">
+                Sign out <?= htmlspecialchars($this->m_admin->getUsername()); ?>
+            </button>
+        </form>
+        <?= new ViewThemeTogglePartial(); ?>
+    </div>
     <p class="sidebar-footer">Times are in UK time.</p>
 </nav>
 <?php

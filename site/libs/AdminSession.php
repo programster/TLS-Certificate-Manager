@@ -87,6 +87,24 @@ final class AdminSession
 
 
     /**
+     * When the request's browser signed in, as a Unix timestamp.
+     * @throws LogicException - if it isn't signed in, which isSignedIn() should have been asked first.
+     */
+    public static function getSignedInAt(ServerRequestInterface $request) : int
+    {
+        $isSignedIn = self::isSignedIn($request);
+        $signedInAt = $_SESSION['signed_in_at'] ?? null;
+
+        if (!$isSignedIn || !is_int($signedInAt))
+        {
+            throw new LogicException("The browser isn't signed in, so it has no sign-in time.");
+        }
+
+        return $signedInAt;
+    }
+
+
+    /**
      * Sign the request's browser in as an administrator, under a new session ID.
      * @throws RuntimeException - if the session's ID can't be changed.
      */

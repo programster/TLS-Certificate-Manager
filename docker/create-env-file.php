@@ -14,14 +14,20 @@ const REQUIRED_ENV_VARS = [
     "DB_NAME",
     "DB_USER",
     "DB_PASSWORD",
-    "ADMIN_AUTH_TOKEN_ID",
-    "ADMIN_AUTH_TOKEN_HASH",
 ];
 
 const OPTIONAL_ENV_VARS = [
     "DB_PORT",
     "PROXY_MODE",
     "TRUSTED_PROXIES",
+    "SMTP_HOST",
+    "SMTP_PORT",
+    "SMTP_USER",
+    "SMTP_PASSWORD",
+    "SMTP_SECURITY",
+    "EMAIL_FROM_ADDRESS",
+    "EMAIL_FROM_NAME",
+    "SITE_URL",
 ];
 
 

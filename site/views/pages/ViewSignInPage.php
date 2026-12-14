@@ -13,18 +13,21 @@ final class ViewSignInPage extends AbstractView
     private readonly string $m_returnTo;
     private readonly string $m_error;
     private readonly bool $m_hasAdmins;
+    private readonly bool $m_canResetPasswords;
 
 
     /**
      * @param string $returnTo - the path of the page to go to after signing in, already checked to be on this site.
      * @param string $error - what went wrong with the last attempt, or "".
      * @param bool $hasAdmins - whether any administrators exist yet.
+     * @param bool $canResetPasswords - whether the site can email password reset links (see EmailSettings).
      */
-    public function __construct(string $returnTo, string $error, bool $hasAdmins)
+    public function __construct(string $returnTo, string $error, bool $hasAdmins, bool $canResetPasswords)
     {
         $this->m_returnTo = $returnTo;
         $this->m_error = $error;
         $this->m_hasAdmins = $hasAdmins;
+        $this->m_canResetPasswords = $canResetPasswords;
     }
 
 
@@ -71,6 +74,9 @@ final class ViewSignInPage extends AbstractView
                 </div>
                 <button type="submit" class="btn btn-primary sign-in-button">Sign in</button>
             </form>
+            <?php if ($this->m_canResetPasswords) { ?>
+                <p><a href="/forgot-password">Forgot your password?</a></p>
+            <?php } ?>
         <?php } else { ?>
             <p>
                 There are no administrators yet. Create the first one on the server, which asks for a username and a

@@ -21,6 +21,7 @@ new Programster\Autoloader\Autoloader([
     __DIR__ . '/models',
     __DIR__ . '/models/orm',
     __DIR__ . '/views',
+    __DIR__ . '/views/emails',
     __DIR__ . '/views/pages',
     __DIR__ . '/views/partials',
 ]);

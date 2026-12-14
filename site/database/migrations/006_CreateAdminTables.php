@@ -5,7 +5,7 @@
  *
  * - admin_account: the administrators, each with a username and a hash of their password (never the password).
  * - sign_in_failure: each failed sign-in, by the address it came from, so too many from one address in a while can be
- *   refused (see SignInThrottle).
+ *   refused (see AddressThrottle, and migration 008, which renames it to throttled_attempt).
  *
  * Times are UTC Unix timestamps.
  */

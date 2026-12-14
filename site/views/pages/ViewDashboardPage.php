@@ -62,6 +62,7 @@ final class ViewDashboardPage extends AbstractView
         <div class="alert alert-success"><p>Every certificate bundle is valid, and isn't due to expire soon.</p></div>
     <?php } else { ?>
         <?= new ViewBundleTablePartial(new BundleOverviewCollection(...$needingAttention), $this->m_now); ?>
+        <script type="module" src="/js/DashboardPage.js"></script>
     <?php } ?>
 </section>
 <?php

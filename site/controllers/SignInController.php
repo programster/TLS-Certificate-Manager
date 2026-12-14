@@ -1,7 +1,7 @@
 <?php
 
 /*
- * Signing in to the web interface, and out of it. Failed attempts are limited by address (see SignInThrottle).
+ * Signing in to the web interface, and out of it. Failed attempts are limited by address (see AddressThrottle).
  */
 
 use Programster\Http\HttpCode;
@@ -55,15 +55,14 @@ final class SignInController extends AbstractSlimController
         $username = is_string($body['username'] ?? null) ? $body['username'] : "";
         $password = is_string($body['password'] ?? null) ? $body['password'] : "";
         $ipAddress = ClientIpAddress::createUsingRequest($this->m_request);
-        $throttle = SignInThrottle::create();
+        $throttle = AddressThrottle::create(ThrottledActionEnum::SIGN_IN);
         $now = time();
         $waitSeconds = $throttle->fetchWaitSeconds($ipAddress, $now);
 
         if ($waitSeconds > 0)
         {
-            $minutes = (int) ceil($waitSeconds / 60);
-            $unit = ($minutes === 1) ? "minute" : "minutes";
-            $message = "Too many failed attempts. Please try again in {$minutes} {$unit}.";
+            $wait = AddressThrottle::describeWait($waitSeconds);
+            $message = "Too many failed attempts. Please try again in {$wait}.";
             $response = $this->createSignInPageResponse($returnTo, $message, HttpCode::TOO_MANY_REQUESTS);
         }
         else
@@ -78,7 +77,7 @@ final class SignInController extends AbstractSlimController
             }
             catch (ExceptionWrongCredentials)
             {
-                $throttle->recordFailure($ipAddress, $now);
+                $throttle->recordAttempt($ipAddress, $now);
                 $context = ['username' => mb_substr($username, 0, 64), 'ip_address' => $ipAddress->toString()];
                 SiteSpecific::getLogger()->notice("A sign-in failed.", $context);
                 $message = "That username and password don't match an administrator.";
@@ -99,7 +98,9 @@ final class SignInController extends AbstractSlimController
 
     private function createSignInPageResponse(string $returnTo, string $error, HttpCode $httpCode) : ResponseInterface
     {
-        $signInPage = new ViewSignInPage($returnTo, $error, AdminAccountTable::getInstance()->hasAny());
+        $hasAdmins = AdminAccountTable::getInstance()->hasAny();
+        $canResetPasswords = SiteEmail::isSetUp();
+        $signInPage = new ViewSignInPage($returnTo, $error, $hasAdmins, $canResetPasswords);
         $page = new ViewSignedOutShell($signInPage, "Sign in");
         return SlimLib::createHtmlResponse($this->m_response, $page, $httpCode);
     }
@@ -119,6 +120,8 @@ final class SignInController extends AbstractSlimController
             && !str_contains($path, "\\")
             && preg_match('/[\x00-\x1F\x7F]/', $path) !== 1
             && !str_starts_with($path, "/sign-")
+            && !str_starts_with($path, "/forgot-password")
+            && !str_starts_with($path, "/reset-password")
         );
 
         return $isLocalPath ? $path : "/";

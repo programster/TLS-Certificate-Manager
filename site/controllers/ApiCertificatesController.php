@@ -111,9 +111,7 @@ final class ApiCertificatesController extends AbstractSlimController
             $contents
         );
 
-        # The admin token set in the environment isn't in the database, so it can't be assigned anything, and doesn't
-        # need to be, as it can change every bundle.
-        if ($caller->getLevel()->isLimitedToAssignments() && !$caller->isEnvironmentToken())
+        if ($caller->getLevel()->isLimitedToAssignments())
         {
             $token = AuthTokenTable::getInstance()->load($caller->getTokenId());
             AuthTokenAssignmentRecord::createAssignment($token, $bundle);

@@ -13,34 +13,22 @@ final readonly class ApiCaller
 
     private string $m_tokenId;
     private AuthTokenLevel $m_level;
-    private bool $m_isEnvironmentToken;
 
 
     /**
      * @param string $tokenId - the token's ID.
-     *
      * @param AuthTokenLevel $level - what the token may do.
-     *
-     * @param bool $isEnvironmentToken - whether it's the admin token set in the environment, which isn't in the
-     * database.
      */
-    private function __construct(string $tokenId, AuthTokenLevel $level, bool $isEnvironmentToken)
+    private function __construct(string $tokenId, AuthTokenLevel $level)
     {
         $this->m_tokenId = $tokenId;
         $this->m_level = $level;
-        $this->m_isEnvironmentToken = $isEnvironmentToken;
     }
 
 
-    public static function createForEnvironmentToken(EnvironmentAdminToken $token) : self
+    public static function createUsingAuthToken(AuthTokenRecord $token) : self
     {
-        return new self($token->getId(), AuthTokenLevel::ADMIN, true);
-    }
-
-
-    public static function createForAuthToken(AuthTokenRecord $token) : self
-    {
-        return new self((string) $token->getId(), $token->getLevel(), false);
+        return new self((string) $token->getId(), $token->getLevel());
     }
 
 
@@ -111,12 +99,11 @@ final readonly class ApiCaller
     private function isAssigned(CertificateBundleRecord $bundle) : bool
     {
         $assignments = AuthTokenAssignmentTable::getInstance();
-        return (!$this->m_isEnvironmentToken && $assignments->isAssigned($this->m_tokenId, (string) $bundle->getId()));
+        return $assignments->isAssigned($this->m_tokenId, (string) $bundle->getId());
     }
 
 
     # Accessors
     public function getTokenId() : string { return $this->m_tokenId; }
     public function getLevel() : AuthTokenLevel { return $this->m_level; }
-    public function isEnvironmentToken() : bool { return $this->m_isEnvironmentToken; }
 }

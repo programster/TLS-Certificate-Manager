@@ -1,9 +1,9 @@
 <?php
 
 /*
- * Creates an administrator, who can sign in to the web interface. It asks for the username and password, rather than
- * taking them as arguments, so the password never appears in the process list or the shell's history. Run it in the
- * container, with a terminal:
+ * Creates an administrator, who can sign in to the web interface. It asks for the username, the password, and
+ * (optionally) the email address their password reset links are sent to, rather than taking them as arguments, so the
+ * password never appears in the process list or the shell's history. Run it in the container, with a terminal:
  *
  *     docker exec --interactive --tty tls-certificate-manager php /var/www/site/scripts/create-admin.php
  */
@@ -57,7 +57,9 @@ function main() : void
         throw new RuntimeException("The passwords don't match, so no administrator was created.");
     }
 
-    $account = AdminAccountRecord::createNew($username, new NewAdminPassword($password));
+    $emailValue = trim(ask("Email address, for password resets (optional, press Enter to skip): ", false));
+    $email = ($emailValue === "") ? null : new EmailAddress($emailValue);
+    $account = AdminAccountRecord::createNew($username, new NewAdminPassword($password), $email);
     $context = ['admin_id' => (string) $account->getId()];
     $message = "Created the administrator {$username->toString()}, from the command line.";
     SiteSpecific::getLogger()->info($message, $context);
